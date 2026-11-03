@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tizen 5.5 (tv-samsung) web application manifest.
+  Replace the package/app id with your own before publishing:
+  the package id must be exactly 10 characters.
+-->
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://github.com/itest88/nsbsb/iptv-player"
+        version="1.0.0"
+        viewmodes="maximized">
+    <tizen:application id="IPTVPlay01.IPTVPlayer" package="IPTVPlay01" required_version="5.5"/>
+    <content src="index.html"/>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <icon src="icon.png"/>
+    <name>IPTV Player</name>
+    <tizen:profile name="tv-samsung"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+
+    <!-- Network access to the playlist and stream servers (HTTP and HTTPS). -->
+    <access origin="*" subdomains="true"/>
+    <allow-navigation href="*"/>
+
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/avplay"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/fullscreen"/>
+</widget>

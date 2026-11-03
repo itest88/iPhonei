@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>IPTV Player</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Samsung AVPlay API. Only available on the TV; in a desktop browser this fails silently
+       and the app falls back to the HTML5 <video> element. -->
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">IPTV Player</div>
+    <nav id="menu">
+      <button class="menu-btn" data-idx="0">المباشر</button>
+      <button class="menu-btn" data-idx="1">الإعدادات</button>
+    </nav>
+    <div id="clock" class="clock"></div>
+  </header>
+
+  <section id="live">
+    <aside class="col col-groups">
+      <h2>التصنيفات</h2>
+      <div id="groups" class="list"></div>
+    </aside>
+
+    <section class="col col-channels">
+      <h2>القنوات <span id="chan-count"></span></h2>
+      <div id="channels" class="list"></div>
+    </section>
+
+    <section class="col col-preview">
+      <div id="player-area" class="idle"></div>
+      <div class="now">
+        <div id="now-num" class="now-num"></div>
+        <div id="now-name" class="now-name">لا توجد قناة قيد التشغيل</div>
+        <div id="now-group" class="now-group"></div>
+      </div>
+      <div class="hint">▲▼ اختيار &nbsp;•&nbsp; ◀▶ تنقل &nbsp;•&nbsp; OK تشغيل / ملء الشاشة &nbsp;•&nbsp; CH+/CH- تبديل &nbsp;•&nbsp; الأرقام: قناة مباشرة &nbsp;•&nbsp; رجوع: خروج</div>
+    </section>
+  </section>
+
+  <section id="settings" class="hidden">
+    <h2>رابط قائمة التشغيل (M3U / M3U8)</h2>
+    <div id="url-box" class="url-box"></div>
+    <p id="status" class="status"></p>
+    <div id="kb" class="kb"></div>
+    <p class="hint-line">▲▼◀▶ تنقل &nbsp;•&nbsp; OK اختيار &nbsp;•&nbsp; الأرقام للكتابة المباشرة &nbsp;•&nbsp; رجوع: العودة للمباشر</p>
+  </section>
+
+  <div id="osd" class="osd hidden"></div>
+  <div id="toast" class="toast hidden"></div>
+  <div id="loading" class="loading hidden">جارٍ تحميل القنوات...</div>
+</div>
+
+<script src="js/m3u.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/keys.js"></script>
+<script src="js/player.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

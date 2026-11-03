@@ -1,0 +1,197 @@
+/* IPTV Player – designed for 1920x1080 TV screens. Uses only CSS that Tizen 5.5 (Chromium 69) supports. */
+
+:root {
+  --bg: #0b0f1a;
+  --panel: #121829;
+  --panel-2: #1a2238;
+  --accent: #3d7bfd;
+  --text: #e8ecf7;
+  --muted: #8a94b0;
+  --ok: #3ddc84;
+  --warn: #ffd166;
+  --focus: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Samsung Sans', 'Tizen', 'Noto Sans Arabic', Arial, sans-serif;
+  color: var(--text);
+}
+
+/* Background is set on body only, so it propagates to the canvas. Fullscreen playback
+   makes it transparent so the AVPlay video plane (behind the HTML layer) is visible. */
+body { background: var(--bg); }
+body.fs { background: transparent; }
+
+button { font-family: inherit; }
+
+#app { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+
+.hidden { display: none !important; }
+
+/* ---------- top bar ---------- */
+#topbar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 90px;
+  display: flex;
+  align-items: center;
+  padding: 0 40px;
+  background: #0f1526;
+}
+.brand { font-size: 32px; font-weight: 700; letter-spacing: 1px; }
+#menu { margin-left: 60px; }
+.menu-btn {
+  height: 52px;
+  padding: 0 28px;
+  margin-right: 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 24px;
+}
+.menu-btn.active { background: var(--accent); }
+.menu-btn.focused { box-shadow: 0 0 0 4px var(--focus); }
+.clock { margin-left: auto; font-size: 24px; color: var(--muted); }
+
+/* ---------- live view ---------- */
+#live {
+  position: absolute;
+  top: 90px; left: 0; right: 0; bottom: 0;
+  display: flex;
+}
+body.fs #live { top: 0; }
+
+.col { height: 100%; }
+.col h2 { font-size: 22px; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+.col-groups { width: 300px; background: var(--panel); padding: 20px 14px 20px 20px; }
+.col-channels { width: 660px; background: var(--panel); padding: 20px 14px; margin: 0 10px; }
+.col-preview { flex: 1; padding: 24px 40px; position: relative; }
+
+.list { overflow: hidden; }
+
+.row {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 24px;
+}
+.row .num { flex: 0 0 64px; color: var(--muted); font-size: 20px; }
+.row .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .badge { margin-left: 12px; color: var(--muted); font-size: 20px; }
+.row.active { border-left: 6px solid var(--ok); }
+.row.active .name { color: var(--ok); }
+.row.focused { background: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+.row.focused .num, .row.focused .badge { color: #e6eeff; }
+
+.empty { padding: 20px; font-size: 22px; color: var(--muted); }
+
+/* Video area: 16:9 box. Transparent when playing so the AVPlay plane shows through. */
+#player-area {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%;
+  border-radius: 14px;
+}
+#player-area.idle { background: linear-gradient(135deg, #1a2238, #0b0f1a); }
+#player-area.playing { background: transparent; }
+
+.html5-video {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: #000;
+  object-fit: contain;
+}
+
+.now {
+  margin-top: 24px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+.now-num { font-size: 20px; color: var(--muted); }
+.now-name { margin-top: 6px; font-size: 34px; font-weight: 700; }
+.now-group { margin-top: 6px; font-size: 22px; color: var(--muted); }
+
+.hint {
+  position: absolute;
+  left: 40px; right: 40px; bottom: 24px;
+  font-size: 20px;
+  color: var(--muted);
+}
+
+/* Fullscreen: hide everything except the video area. */
+body.fs #topbar,
+body.fs .col-groups,
+body.fs .col-channels,
+body.fs .now,
+body.fs .hint { display: none; }
+body.fs .col-preview { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 0; }
+body.fs #player-area { position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding-top: 0; border-radius: 0; }
+
+/* ---------- settings view ---------- */
+#settings {
+  position: absolute;
+  top: 90px; left: 0; right: 0; bottom: 0;
+  padding: 40px 60px;
+}
+.url-box {
+  min-height: 62px;
+  margin-bottom: 12px;
+  padding: 16px 24px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  font-size: 26px;
+  direction: ltr;
+  text-align: left;
+  word-break: break-all;
+}
+.status { min-height: 30px; margin: 0 0 16px; font-size: 22px; color: var(--warn); }
+.kb-row { display: flex; margin-bottom: 10px; }
+.kb-key {
+  width: 100px; height: 72px;
+  margin-right: 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 28px;
+}
+.kb-key.wide { width: 220px; }
+.kb-key.focused { background: var(--accent); box-shadow: 0 0 0 4px var(--focus); }
+.hint-line { margin-top: 20px; font-size: 20px; color: var(--muted); }
+
+/* ---------- overlays ---------- */
+.osd, .toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px 28px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  font-size: 30px;
+  white-space: nowrap;
+}
+.osd { bottom: 120px; }
+.toast { bottom: 50px; background: #5a1d1d; }
+
+.loading {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 24px 40px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.85);
+  font-size: 28px;
+}
