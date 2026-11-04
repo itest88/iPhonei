@@ -1,0 +1,54 @@
+name: Build iPhone IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/tizen-iptv-player]
+    paths:
+      - 'iphone-iptv-player/**'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        working-directory: iphone-iptv-player
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for iPhone (unsigned)
+        working-directory: iphone-iptv-player
+        run: |
+          xcodebuild \
+            -project IPTVPlayer.xcodeproj \
+            -scheme IPTVPlayer \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package IPA
+        working-directory: iphone-iptv-player
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr IPTVPlayer-unsigned.ipa Payload
+          rm -rf Payload
+          ls -la IPTVPlayer-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPTVPlayer-unsigned-ipa
+          path: iphone-iptv-player/IPTVPlayer-unsigned.ipa
+          if-no-files-found: error
