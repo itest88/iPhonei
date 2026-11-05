@@ -275,6 +275,9 @@ class MainActivity : Activity() {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
         conn.readTimeout = 60000
+        // Many IPTV providers reject the default Android user agent; players like VLC are accepted.
+        conn.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        conn.setRequestProperty("Accept", "*/*")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IOException("رمز الحالة ${conn.responseCode}")
