@@ -118,8 +118,9 @@ class MainActivity : Activity() {
 
         // Start with the last successful playlist, or the built-in default if there is none.
         val saved = prefs.getString("url", "") ?: ""
-        val startUrl = if (saved.isNotEmpty()) saved else BuildConfig.DEFAULT_PLAYLIST_URL
-        if (startUrl.isNotEmpty()) loadPlaylist(startUrl) else showSettings()
+        val defaultUrl = PlaylistUrl.build(PlaylistUrl.DEFAULT_SERVER, PlaylistUrl.DEFAULT_USER, PlaylistUrl.DEFAULT_PASS)
+        val startUrl = if (saved.isNotEmpty()) saved else defaultUrl
+        loadPlaylist(startUrl)
     }
 
     override fun onDestroy() {
@@ -172,17 +173,17 @@ class MainActivity : Activity() {
 
         val server = EditText(this)
         server.hint = "السيرفر، مثال: http://example.com"
-        server.setText(prefs.getString("server", ""))
+        server.setText(prefs.getString("server", PlaylistUrl.DEFAULT_SERVER))
         server.setSingleLine(true)
 
         val user = EditText(this)
         user.hint = "اسم المستخدم"
-        user.setText(prefs.getString("user", ""))
+        user.setText(prefs.getString("user", PlaylistUrl.DEFAULT_USER))
         user.setSingleLine(true)
 
         val pass = EditText(this)
         pass.hint = "كلمة السر"
-        pass.setText(prefs.getString("pass", ""))
+        pass.setText(prefs.getString("pass", PlaylistUrl.DEFAULT_PASS))
         pass.setSingleLine(true)
 
         val full = EditText(this)
