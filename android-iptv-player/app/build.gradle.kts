@@ -14,6 +14,13 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        // Default playlist URL, injected at build time from the IPTV_DEFAULT_URL environment
+        // variable (a GitHub Actions secret). Empty when not set, so no credentials live in git.
+        buildConfigField("String", "DEFAULT_PLAYLIST_URL", "\"${System.getenv("IPTV_DEFAULT_URL") ?: ""}\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

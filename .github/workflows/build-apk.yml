@@ -35,6 +35,8 @@ jobs:
 
       - name: Build debug APK
         working-directory: android-iptv-player
+        env:
+          IPTV_DEFAULT_URL: ${{ secrets.IPTV_DEFAULT_URL }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload APK

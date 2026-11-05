@@ -2,6 +2,7 @@ package com.example.iptvplayer
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Bundle
@@ -13,7 +14,9 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.net.Uri
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -28,6 +31,10 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
+
+    companion object {
+        private const val REQ_OPEN_FILE = 42
+    }
 
     private lateinit var prefs: SharedPreferences
     private lateinit var leftColumn: View
@@ -109,8 +116,10 @@ class MainActivity : Activity() {
             }
         })
 
+        // Start with the last successful playlist, or the built-in default if there is none.
         val saved = prefs.getString("url", "") ?: ""
-        if (saved.isNotEmpty()) loadPlaylist(saved) else showSettings()
+        val startUrl = if (saved.isNotEmpty()) saved else BuildConfig.DEFAULT_PLAYLIST_URL
+        if (startUrl.isNotEmpty()) loadPlaylist(startUrl) else showSettings()
     }
 
     override fun onDestroy() {
@@ -156,17 +165,85 @@ class MainActivity : Activity() {
     // ---------- playlist ----------
 
     private fun showSettings() {
-        val input = EditText(this)
-        input.setText(prefs.getString("url", ""))
-        input.hint = "https://example.com/playlist.m3u"
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val form = LinearLayout(this)
+        form.orientation = LinearLayout.VERTICAL
+        form.setPadding(pad, pad, pad, pad)
+
+        val server = EditText(this)
+        server.hint = "السيرفر، مثال: http://example.com"
+        server.setText(prefs.getString("server", ""))
+        server.setSingleLine(true)
+
+        val user = EditText(this)
+        user.hint = "اسم المستخدم"
+        user.setText(prefs.getString("user", ""))
+        user.setSingleLine(true)
+
+        val pass = EditText(this)
+        pass.hint = "كلمة السر"
+        pass.setText(prefs.getString("pass", ""))
+        pass.setSingleLine(true)
+
+        val full = EditText(this)
+        full.hint = "أو الرابط الكامل (M3U)"
+        full.setText(prefs.getString("url", ""))
+        full.setSingleLine(true)
+
+        form.addView(server)
+        form.addView(user)
+        form.addView(pass)
+        form.addView(full)
+
         AlertDialog.Builder(this)
-            .setTitle("رابط قائمة M3U / M3U8")
-            .setView(input)
-            .setPositiveButton("حفظ وتحميل") { _, _ ->
-                loadPlaylist(input.text.toString().trim())
+            .setTitle("إعدادات القائمة")
+            .setView(form)
+            .setPositiveButton("تحميل") { _, _ ->
+                val serverText = server.text.toString().trim()
+                val userText = user.text.toString().trim()
+                val passText = pass.text.toString()
+                val fullText = full.text.toString().trim()
+                prefs.edit()
+                    .putString("server", serverText)
+                    .putString("user", userText)
+                    .putString("pass", passText)
+                    .apply()
+                val url = if (fullText.isNotEmpty()) fullText else PlaylistUrl.build(serverText, userText, passText)
+                loadPlaylist(url)
             }
+            .setNeutralButton("فتح ملف") { _, _ -> openFilePicker() }
             .setNegativeButton("إلغاء", null)
             .show()
+    }
+
+    private fun openFilePicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        startActivityForResult(intent, REQ_OPEN_FILE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_OPEN_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        loadFromFile(uri)
+    }
+
+    private fun loadFromFile(uri: Uri) {
+        showStatus("جارٍ فتح الملف...")
+        thread {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IOException("تعذر فتح الملف")
+                val parsed = M3UParser.parse(text)
+                runOnUiThread {
+                    if (parsed.isEmpty()) showError("لم يتم العثور على قنوات في الملف") else applyChannels(parsed)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { showError("تعذر قراءة الملف: ${e.message ?: ""}") }
+            }
+        }
     }
 
     private fun loadPlaylist(url: String) {
