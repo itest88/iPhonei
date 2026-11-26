@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://example.com/iptvplayer"
+        version="1.0.0"
+        viewmodes="maximized">
+    <tizen:application id="IptvPlyr01.IPTVPlayer" package="IptvPlyr01" required_version="5.5"/>
+    <content src="index.html"/>
+    <name>IPTV Player</name>
+    <tizen:profile name="tv-samsung"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
+</widget>
