@@ -2,45 +2,254 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IPTV Player</title>
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>IPTV</title>
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      --bg: #070a10;
+      --surface: #121826;
+      --surface-2: #1c2538;
+      --border: #263047;
+      --accent: #7c9cff;
+      --accent-2: #a9bcff;
+      --text: #eef2ff;
+      --muted: #8b95ab;
+      --live: #ff4d5e;
+      --radius: 16px;
+      --safe: 48px; /* TV overscan safe area */
+    }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: sans-serif; overflow: hidden; }
-    #app { display: flex; height: 100%; }
-    #sidebar { width: 36%; max-width: 560px; overflow-y: auto; background: #111; padding: 16px; }
-    #main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-    video { width: 100%; height: 100%; background: #000; }
-    .row { display: flex; gap: 8px; margin-bottom: 12px; }
-    input[type=url] { flex: 1; padding: 10px; font-size: 18px; border-radius: 6px; border: 1px solid #333; background: #222; color: #fff; }
-    button { padding: 10px 14px; font-size: 18px; border-radius: 6px; border: 1px solid #333; background: #333; color: #fff; }
-    .channel { padding: 12px; border-radius: 6px; margin-bottom: 6px; background: #1c1c1c; cursor: pointer; font-size: 20px; }
-    .channel.focused { background: #0a84ff; outline: 3px solid #fff; }
-    .channel.playing::after { content: " \25B6"; color: #30d158; }
-    .group { color: #888; font-size: 14px; margin: 12px 0 4px; }
-    #status { color: #aaa; font-size: 16px; margin-top: 8px; min-height: 20px; }
-    #osd { position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 6px; font-size: 20px; display: none; }
-    #mainWrap { position: relative; width: 100%; height: 100%; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Noto Sans Arabic", "Tahoma", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    ::-webkit-scrollbar { display: none; }
+
+    /* ---------- Player (full screen, behind everything) ---------- */
+    #player {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      object-fit: contain; background: #000; z-index: 0;
+    }
+
+    /* ---------- Home ---------- */
+    #home {
+      position: fixed; inset: 0; z-index: 1;
+      padding: var(--safe);
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(1100px 620px at 85% -15%, #1d2a4d 0%, transparent 60%),
+        radial-gradient(900px 500px at -10% 110%, #151d33 0%, transparent 60%),
+        var(--bg);
+    }
+    header {
+      display: flex; align-items: center; gap: 24px;
+      margin-bottom: 32px;
+    }
+    .brand { font-size: 46px; font-weight: 800; letter-spacing: .5px; }
+    .brand span { color: var(--accent); }
+    .meta { color: var(--muted); font-size: 24px; }
+    .clock { margin-inline-start: auto; font-size: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    #grid {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 24px;
+      overflow-y: auto;
+      scrollbar-width: none;
+      padding: 16px;
+      align-content: start;
+    }
+    .card {
+      position: relative;
+      background: var(--surface);
+      border: 2px solid transparent;
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex; flex-direction: column; gap: 10px;
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease, border-color .18s ease;
+      cursor: pointer;
+    }
+    .card.focus {
+      transform: scale(1.06);
+      background: var(--surface-2);
+      border-color: var(--accent);
+      box-shadow: 0 18px 40px rgba(124, 156, 255, .28);
+    }
+    .logo {
+      height: 128px; border-radius: 12px;
+      background: #0c1222;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    .logo img { max-width: 78%; max-height: 78%; object-fit: contain; }
+    .initials { font-size: 52px; font-weight: 700; color: var(--accent-2); }
+    .name {
+      font-size: 24px; font-weight: 600; margin-top: 6px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .group {
+      font-size: 18px; color: var(--muted); min-height: 22px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .card.settings .logo { background: #151c30; }
+    .card.settings .initials { font-size: 60px; }
+
+    .hint { color: var(--muted); font-size: 20px; margin-top: 12px; }
+
+    /* ---------- Setup overlay ---------- */
+    #setup {
+      position: fixed; inset: 0; z-index: 10;
+      background: rgba(7, 10, 16, .9);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .panel {
+      width: min(960px, 90%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 44px;
+      display: flex; flex-direction: column; gap: 22px;
+    }
+    .panel h2 { margin: 0; font-size: 36px; }
+    .panel p { margin: 0; color: var(--muted); font-size: 22px; line-height: 1.5; }
+    .row { display: flex; gap: 16px; align-items: center; }
+    input {
+      flex: 1; font-size: 26px; padding: 18px 20px;
+      border-radius: 14px; border: 2px solid var(--border);
+      background: #0c1222; color: var(--text);
+      direction: ltr; outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .btn {
+      font-size: 26px; padding: 16px 30px; border-radius: 14px;
+      border: 2px solid transparent; background: var(--accent);
+      color: #06101f; font-weight: 700; cursor: pointer;
+      font-family: inherit;
+    }
+    .btn.ghost { background: transparent; color: var(--text); border-color: var(--border); }
+    .btn:focus { outline: none; border-color: #fff; transform: scale(1.04); }
+    #setupStatus { color: var(--muted); font-size: 22px; min-height: 28px; }
+
+    /* ---------- Watch overlay ---------- */
+    #watch { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+    .info {
+      position: absolute; left: var(--safe); right: var(--safe); bottom: var(--safe);
+      display: flex; align-items: center; gap: 24px;
+      padding: 24px 32px;
+      background: rgba(10, 14, 22, .82);
+      backdrop-filter: blur(12px);
+      border-radius: 20px;
+      opacity: 0; transform: translateY(12px);
+      transition: opacity .3s ease, transform .3s ease;
+    }
+    .info.show { opacity: 1; transform: none; }
+    .live {
+      background: var(--live); color: #fff; font-weight: 800;
+      font-size: 18px; letter-spacing: 1px;
+      padding: 6px 14px; border-radius: 8px;
+    }
+    .ch { font-size: 36px; font-weight: 700; }
+    .gr { color: var(--muted); font-size: 22px; margin-top: 4px; }
+    .info .clock { margin-inline-start: auto; }
+
+    .drawer {
+      position: absolute; top: 0; bottom: 0; right: 0;
+      width: 540px; padding: var(--safe);
+      background: rgba(10, 14, 22, .94);
+      backdrop-filter: blur(14px);
+      border-inline-start: 1px solid var(--border);
+      transform: translateX(105%);
+      transition: transform .3s ease;
+      display: flex; flex-direction: column;
+      pointer-events: auto;
+    }
+    .drawer.open { transform: none; }
+    .drawer h3 { margin: 0 0 20px; font-size: 30px; }
+    #drawerList {
+      flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none;
+    }
+    .item {
+      display: flex; align-items: center; gap: 16px;
+      padding: 14px 16px; margin-bottom: 8px;
+      border-radius: 12px; border: 2px solid transparent;
+      font-size: 24px;
+    }
+    .item.focus { background: var(--surface-2); border-color: var(--accent); }
+    .item.playing .txt { color: var(--accent-2); }
+    .item .num { width: 56px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .item .txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .toast {
+      position: absolute; top: var(--safe); left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 14, 22, .9);
+      padding: 16px 28px; border-radius: 14px;
+      font-size: 24px; opacity: 0; transition: opacity .3s ease;
+    }
+    .toast.show { opacity: 1; }
+
+    .spinner {
+      position: absolute; top: 50%; left: 50%;
+      width: 84px; height: 84px; margin: -42px 0 0 -42px;
+      border: 6px solid rgba(255, 255, 255, .18);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      display: none;
+      animation: spin 1s linear infinite;
+    }
+    .spinner.show { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
-  <div id="app">
-    <aside id="sidebar">
+  <video id="player" playsinline></video>
+
+  <section id="home">
+    <header>
+      <div class="brand">IPTV<span>.</span></div>
+      <div class="meta" id="meta"></div>
+      <div class="clock" data-clock></div>
+    </header>
+    <div id="grid"></div>
+    <div class="hint">التنقل بالأسهم · OK للتشغيل · Back للخروج</div>
+  </section>
+
+  <div id="setup" class="hidden">
+    <form id="setupForm" class="panel">
+      <h2>رابط قائمة M3U</h2>
+      <p>أدخل رابط قائمة القنوات الخاصة بك. هذا التطبيق لا يتضمن أي قنوات، ويشغّل فقط الروابط التي تضيفها.</p>
       <div class="row">
-        <input id="playlistUrl" type="url" placeholder="رابط قائمة M3U" dir="ltr">
-        <button id="loadBtn">تحميل</button>
+        <input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u" inputmode="url" autocomplete="off">
       </div>
-      <div id="status">أدخل رابط قائمة M3U ثم اضغط تحميل</div>
-      <div id="list"></div>
-    </aside>
-    <section id="main">
-      <div id="mainWrap">
-        <video id="player" controls playsinline></video>
-        <div id="osd"></div>
+      <div class="row">
+        <button class="btn" id="loadBtn" type="submit">تحميل القائمة</button>
+        <button class="btn ghost" id="closeSetup" type="button">إغلاق</button>
       </div>
-    </section>
+      <div id="setupStatus"></div>
+    </form>
   </div>
+
+  <div id="watch" class="hidden">
+    <div id="toast" class="toast"></div>
+    <div id="spinner" class="spinner"></div>
+    <div id="info" class="info">
+      <span class="live">LIVE</span>
+      <div>
+        <div id="infoName" class="ch"></div>
+        <div id="infoGroup" class="gr"></div>
+      </div>
+      <div class="clock" data-clock></div>
+    </div>
+    <aside id="drawer" class="drawer">
+      <h3>القنوات</h3>
+      <div id="drawerList"></div>
+    </aside>
+  </div>
+
   <script src="js/m3u.js"></script>
   <script src="js/app.js"></script>
 </body>
