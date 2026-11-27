@@ -44,10 +44,7 @@
         radial-gradient(900px 500px at -10% 110%, #151d33 0%, transparent 60%),
         var(--bg);
     }
-    header {
-      display: flex; align-items: center; gap: 24px;
-      margin-bottom: 32px;
-    }
+    header { display: flex; align-items: center; gap: 24px; margin-bottom: 32px; }
     .brand { font-size: 46px; font-weight: 800; letter-spacing: .5px; }
     .brand span { color: var(--accent); }
     .meta { color: var(--muted); font-size: 24px; }
@@ -100,39 +97,64 @@
 
     .hint { color: var(--muted); font-size: 20px; margin-top: 12px; }
 
-    /* ---------- Setup overlay ---------- */
+    /* ---------- Setup overlay with on-screen keyboard ---------- */
     #setup {
       position: fixed; inset: 0; z-index: 10;
-      background: rgba(7, 10, 16, .9);
+      background: rgba(7, 10, 16, .92);
       display: flex; align-items: center; justify-content: center;
     }
     .panel {
-      width: min(960px, 90%);
+      width: min(1180px, 94%);
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 24px;
-      padding: 44px;
-      display: flex; flex-direction: column; gap: 22px;
+      padding: 32px 40px;
+      display: flex; flex-direction: column; gap: 16px;
     }
-    .panel h2 { margin: 0; font-size: 36px; }
-    .panel p { margin: 0; color: var(--muted); font-size: 22px; line-height: 1.5; }
-    .row { display: flex; gap: 16px; align-items: center; }
-    input {
-      flex: 1; font-size: 26px; padding: 18px 20px;
-      border-radius: 14px; border: 2px solid var(--border);
-      background: #0c1222; color: var(--text);
-      direction: ltr; outline: none;
+    .panel h2 { margin: 0; font-size: 34px; }
+    .panel p { margin: 0; color: var(--muted); font-size: 21px; line-height: 1.5; }
+
+    .urlbox {
+      direction: ltr; text-align: left;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 22px; line-height: 1.4;
+      min-height: 68px; max-height: 96px; overflow: hidden;
+      word-break: break-all;
+      background: #0c1222;
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      padding: 14px 18px;
     }
-    input:focus { border-color: var(--accent); }
+    .caret {
+      display: inline-block; width: 2px; height: 1.1em;
+      background: var(--accent); vertical-align: middle; margin-left: 2px;
+      animation: blink 1s steps(2, start) infinite;
+    }
+    @keyframes blink { to { visibility: hidden; } }
+
+    #kb { direction: ltr; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .kb-row { display: flex; gap: 8px; justify-content: center; }
+    .key {
+      min-width: 64px; height: 58px; padding: 0 14px;
+      border-radius: 12px; border: 2px solid transparent;
+      background: #1a2237; color: var(--text);
+      font-family: inherit; font-size: 24px; cursor: pointer;
+      transition: transform .12s ease, background .12s ease;
+    }
+    .key.action { font-size: 20px; padding: 0 18px; background: #222c45; }
+    .key.on { color: var(--accent-2); border-color: var(--accent); }
+    .key.kf {
+      background: var(--accent); color: #06101f;
+      border-color: #fff; transform: scale(1.08);
+    }
+
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    #setupStatus { color: var(--muted); font-size: 21px; min-height: 26px; }
     .btn {
-      font-size: 26px; padding: 16px 30px; border-radius: 14px;
-      border: 2px solid transparent; background: var(--accent);
-      color: #06101f; font-weight: 700; cursor: pointer;
-      font-family: inherit;
+      font-size: 24px; padding: 12px 26px; border-radius: 14px;
+      border: 2px solid var(--border); background: transparent;
+      color: var(--text); font-family: inherit; cursor: pointer;
     }
-    .btn.ghost { background: transparent; color: var(--text); border-color: var(--border); }
-    .btn:focus { outline: none; border-color: #fff; transform: scale(1.04); }
-    #setupStatus { color: var(--muted); font-size: 22px; min-height: 28px; }
 
     /* ---------- Watch overlay ---------- */
     #watch { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
@@ -219,18 +241,16 @@
   </section>
 
   <div id="setup" class="hidden">
-    <form id="setupForm" class="panel">
+    <div class="panel">
       <h2>رابط قائمة M3U</h2>
-      <p>أدخل رابط قائمة القنوات الخاصة بك. هذا التطبيق لا يتضمن أي قنوات، ويشغّل فقط الروابط التي تضيفها.</p>
-      <div class="row">
-        <input id="playlistUrl" type="url" placeholder="https://example.com/playlist.m3u" inputmode="url" autocomplete="off">
+      <p>اختر الحروف والرموز من لوحة المفاتيح، ثم اختر "تحميل". التطبيق لا يتضمن أي قنوات.</p>
+      <div id="urlBox" class="urlbox"><span id="urlText"></span><span class="caret"></span></div>
+      <div id="kb"></div>
+      <div class="row-between">
+        <div id="setupStatus"></div>
+        <button class="btn" id="closeSetup" type="button">إغلاق</button>
       </div>
-      <div class="row">
-        <button class="btn" id="loadBtn" type="submit">تحميل القائمة</button>
-        <button class="btn ghost" id="closeSetup" type="button">إغلاق</button>
-      </div>
-      <div id="setupStatus"></div>
-    </form>
+    </div>
   </div>
 
   <div id="watch" class="hidden">

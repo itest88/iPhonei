@@ -12,8 +12,8 @@
     grid: $('grid'),
     meta: $('meta'),
     setup: $('setup'),
-    setupForm: $('setupForm'),
-    url: $('playlistUrl'),
+    urlText: $('urlText'),
+    kb: $('kb'),
     status: $('setupStatus'),
     closeSetup: $('closeSetup'),
     player: $('player'),
@@ -33,6 +33,34 @@
   var current = -1;           // index of channel being played
   var drawerFocus = 0;
   var timers = {};
+
+  // ---------- on-screen keyboard (Latin letters, digits, URL symbols) ----------
+  var KB_CHARS = [
+    '1234567890'.split(''),
+    'qwertyuiop'.split(''),
+    'asdfghjkl'.split(''),
+    'zxcvbnm'.split(''),
+    ':/.-_?=&%@+~#'.split('')
+  ];
+  var KB_ACTIONS = [
+    { id: 'shift', label: 'ABC' },
+    { id: 'http', label: 'http://' },
+    { id: 'https', label: 'https://' },
+    { id: 'bksp', label: '⌫ حذف' },
+    { id: 'clear', label: 'مسح الكل' },
+    { id: 'load', label: 'تحميل' }
+  ];
+  var ROWS = [];          // [[{t:'c', v}|{t:'a', id, label}]]
+  var kbRow = 0, kbCol = 0;
+  var shift = false;
+  var urlValue = '';
+
+  function buildRows() {
+    ROWS = KB_CHARS.map(function (row) {
+      return row.map(function (c) { return { t: 'c', v: c }; });
+    });
+    ROWS.push(KB_ACTIONS.map(function (a) { return { t: 'a', id: a.id, label: a.label }; }));
+  }
 
   // ---------- helpers ----------
   function store(key, value) {
@@ -149,18 +177,89 @@
     else play(focus);
   }
 
-  // ---------- setup ----------
+  // ---------- setup (URL entry with on-screen keyboard) ----------
+  function renderUrl() {
+    ui.urlText.textContent = urlValue;
+  }
+
+  function renderKb() {
+    ui.kb.innerHTML = '';
+    ROWS.forEach(function (row, r) {
+      var line = el('div', 'kb-row');
+      row.forEach(function (k, c) {
+        var label, cls = 'key';
+        if (k.t === 'c') {
+          label = shift ? k.v.toUpperCase() : k.v;
+        } else {
+          label = k.label;
+          cls += ' action';
+          if (k.id === 'shift' && shift) cls += ' on';
+        }
+        var b = el('button', cls, label);
+        b.type = 'button';
+        b.addEventListener('click', function () { kbRow = r; kbCol = c; paintKb(); pressKey(); });
+        line.appendChild(b);
+      });
+      ui.kb.appendChild(line);
+    });
+    paintKb();
+  }
+
+  function paintKb() {
+    var rows = ui.kb.children;
+    for (var r = 0; r < rows.length; r++) {
+      var keys = rows[r].children;
+      for (var c = 0; c < keys.length; c++) {
+        keys[c].classList.toggle('kf', r === kbRow && c === kbCol);
+      }
+    }
+  }
+
+  function moveKb(dRow, dCol) {
+    if (dRow) {
+      kbRow = clamp(kbRow + dRow, 0, ROWS.length - 1);
+      kbCol = clamp(kbCol, 0, ROWS[kbRow].length - 1);
+    }
+    if (dCol) {
+      kbCol = clamp(kbCol + dCol, 0, ROWS[kbRow].length - 1);
+    }
+    paintKb();
+  }
+
+  function pressKey() {
+    var k = ROWS[kbRow][kbCol];
+    if (k.t === 'c') {
+      urlValue += shift ? k.v.toUpperCase() : k.v;
+      renderUrl();
+      return;
+    }
+    switch (k.id) {
+      case 'shift': shift = !shift; renderKb(); break;
+      case 'http':  urlValue += 'http://'; renderUrl(); break;
+      case 'https': urlValue += 'https://'; renderUrl(); break;
+      case 'bksp':  urlValue = urlValue.slice(0, -1); renderUrl(); break;
+      case 'clear': urlValue = ''; renderUrl(); break;
+      case 'load':  submitUrl(); break;
+    }
+  }
+
+  function submitUrl() {
+    var url = urlValue.trim();
+    if (!url) { ui.status.textContent = 'أدخل رابطاً أولاً'; return; }
+    loadPlaylist(url);
+  }
+
   function openSetup() {
     mode = 'setup';
-    ui.url.value = store(STORE_KEY) || '';
+    urlValue = store(STORE_KEY) || urlValue || '';
     ui.status.textContent = '';
+    renderUrl();
+    renderKb();
     ui.setup.classList.remove('hidden');
-    setTimeout(function () { ui.url.focus(); }, 0);
   }
 
   function closeSetup() {
     ui.setup.classList.add('hidden');
-    ui.url.blur();
     mode = 'home';
     paintGrid();
   }
@@ -187,12 +286,6 @@
       });
   }
 
-  ui.setupForm.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var url = ui.url.value.trim();
-    if (url) loadPlaylist(url);
-    else ui.status.textContent = 'أدخل رابطاً أولاً';
-  });
   ui.closeSetup.addEventListener('click', function () { if (channels.length) closeSetup(); });
 
   // ---------- playback ----------
@@ -287,7 +380,7 @@
     try { tizen.application.getCurrentApplication().exit(); } catch (e) { /* not on TV */ }
   }
 
-  // ---------- remote control ----------
+  // ---------- remote control / keyboard ----------
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode;
 
@@ -295,8 +388,22 @@
       if ((k === KEY.BACK || k === KEY.ESC) && channels.length) {
         e.preventDefault();
         closeSetup();
+        return;
       }
-      return; // let the input and buttons handle the rest
+      switch (k) {
+        case KEY.LEFT:  moveKb(0, -1); break;
+        case KEY.RIGHT: moveKb(0, 1); break;
+        case KEY.UP:    moveKb(-1, 0); break;
+        case KEY.DOWN:  moveKb(1, 0); break;
+        case KEY.ENTER: pressKey(); break;
+        default:
+          // Physical keyboard support (USB keyboard or browser testing).
+          if (e.key === 'Backspace') { urlValue = urlValue.slice(0, -1); renderUrl(); }
+          else if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { urlValue += e.key; renderUrl(); }
+          else return;
+      }
+      e.preventDefault();
+      return;
     }
 
     if (mode === 'home') {
@@ -344,13 +451,14 @@
   });
 
   // ---------- init ----------
+  buildRows();
   setInterval(tickClock, 1000);
   tickClock();
   renderGrid();
 
   var saved = store(STORE_KEY);
   if (saved) {
-    ui.url.value = saved;
+    urlValue = saved;
     loadPlaylist(saved);
   } else {
     openSetup();
