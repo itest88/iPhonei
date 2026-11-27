@@ -251,8 +251,13 @@
 
   function openSetup() {
     mode = 'setup';
-    urlValue = store(STORE_KEY) || urlValue || '';
+    urlValue = store(STORE_KEY) || urlValue || window.IPTV_DEFAULT_URL || '';
     ui.status.textContent = '';
+    if (urlValue) {
+      // A URL is already filled in: put focus on the "load" key so one OK press loads it.
+      kbRow = ROWS.length - 1;
+      kbCol = KB_ACTIONS.map(function (a) { return a.id; }).indexOf('load');
+    }
     renderUrl();
     renderKb();
     ui.setup.classList.remove('hidden');
