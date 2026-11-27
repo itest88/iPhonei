@@ -92,6 +92,20 @@
       font-size: 18px; color: var(--muted); min-height: 22px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+    #cats {
+      display: flex; gap: 12px; padding: 10px 16px 14px;
+      overflow-x: auto; scrollbar-width: none; flex-shrink: 0;
+    }
+    .chip {
+      flex-shrink: 0;
+      font-family: inherit; font-size: 22px; white-space: nowrap;
+      padding: 12px 22px; border-radius: 999px;
+      border: 2px solid transparent;
+      background: #151c30; color: var(--muted);
+      transition: transform .15s ease, background .15s ease, border-color .15s ease;
+    }
+    .chip.active { color: var(--text); background: #223054; }
+    .chip.focus { color: var(--text); border-color: var(--accent); transform: scale(1.05); }
     .card.settings .logo { background: #151c30; }
     .card.settings .initials { font-size: 60px; }
 
@@ -236,6 +250,7 @@
       <div class="meta" id="meta"></div>
       <div class="clock" data-clock></div>
     </header>
+    <nav id="cats"></nav>
     <div id="grid"></div>
     <div class="hint">التنقل بالأسهم · OK للتشغيل · Back للخروج</div>
   </section>

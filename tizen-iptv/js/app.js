@@ -9,6 +9,7 @@
 
   var ui = {
     home: $('home'),
+    cats: $('cats'),
     grid: $('grid'),
     meta: $('meta'),
     setup: $('setup'),
@@ -27,10 +28,15 @@
     spinner: $('spinner')
   };
 
-  var channels = [];
+  var channels = [];          // all channels from the playlist
+  var cats = [];              // [{name, key|null, count}]; key null = "all"
+  var catIndex = 0;           // active category
+  var catFocus = 0;           // highlighted chip while navigating the category row
+  var visible = [];           // real channel indices in the active category
+  var homeArea = 'grid';      // 'cats' | 'grid'
   var mode = 'home';          // home | setup | watch | drawer
-  var focus = 0;              // index in home grid (last index = settings tile)
-  var current = -1;           // index of channel being played
+  var focus = 0;              // index in visible grid (last index = settings tile)
+  var current = -1;           // real index of channel being played
   var drawerFocus = 0;
   var timers = {};
 
@@ -111,6 +117,58 @@
     timers.toast = setTimeout(function () { ui.toast.classList.remove('show'); }, 3000);
   }
 
+  // ---------- categories (groups from the playlist) ----------
+  function buildCats() {
+    var counts = {}, order = [];
+    channels.forEach(function (ch) {
+      var key = ch.group || '';
+      if (!counts.hasOwnProperty(key)) { counts[key] = 0; order.push(key); }
+      counts[key]++;
+    });
+    cats = [{ name: 'الكل', key: null, count: channels.length }];
+    order.forEach(function (key) {
+      cats.push({ name: key || 'بدون تصنيف', key: key, count: counts[key] });
+    });
+    catIndex = 0;
+    catFocus = 0;
+  }
+
+  function applyFilter() {
+    var key = cats[catIndex] ? cats[catIndex].key : null;
+    visible = [];
+    channels.forEach(function (ch, i) {
+      if (key === null || (ch.group || '') === key) visible.push(i);
+    });
+  }
+
+  function renderCats() {
+    ui.cats.innerHTML = '';
+    cats.forEach(function (c, i) {
+      var chip = el('button', 'chip' + (i === catIndex ? ' active' : ''), c.name + '  ' + c.count);
+      chip.type = 'button';
+      chip.addEventListener('click', function () { homeArea = 'cats'; catFocus = i; selectCat(i); });
+      ui.cats.appendChild(chip);
+    });
+    paintCats();
+  }
+
+  function paintCats() {
+    var kids = ui.cats.children;
+    for (var i = 0; i < kids.length; i++) {
+      kids[i].classList.toggle('active', i === catIndex);
+      kids[i].classList.toggle('focus', homeArea === 'cats' && i === catFocus);
+    }
+    if (homeArea === 'cats' && kids[catFocus]) kids[catFocus].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function selectCat(i) {
+    catIndex = clamp(i, 0, cats.length - 1);
+    applyFilter();
+    focus = 0;
+    renderCats();
+    renderGrid();
+  }
+
   // ---------- home grid ----------
   function makeLogo(ch) {
     var box = el('div', 'logo');
@@ -134,12 +192,13 @@
   function renderGrid() {
     ui.grid.innerHTML = '';
 
-    channels.forEach(function (ch, i) {
+    visible.forEach(function (realIdx, pos) {
+      var ch = channels[realIdx];
       var card = el('div', 'card');
       card.appendChild(makeLogo(ch));
       card.appendChild(el('div', 'name', ch.name));
       card.appendChild(el('div', 'group', ch.group));
-      card.addEventListener('click', function () { focus = i; paintGrid(); activate(); });
+      card.addEventListener('click', function () { homeArea = 'grid'; focus = pos; paintGrid(); play(realIdx); });
       ui.grid.appendChild(card);
     });
 
@@ -149,32 +208,34 @@
     settings.appendChild(logo);
     settings.appendChild(el('div', 'name', 'الإعدادات'));
     settings.appendChild(el('div', 'group', 'رابط قائمة M3U'));
-    settings.addEventListener('click', function () { focus = channels.length; paintGrid(); activate(); });
+    settings.addEventListener('click', function () { homeArea = 'grid'; focus = visible.length; paintGrid(); activate(); });
     ui.grid.appendChild(settings);
 
-    ui.meta.textContent = channels.length ? channels.length + ' قناة' : 'لا توجد قنوات';
-    focus = clamp(focus, 0, channels.length);
+    ui.meta.textContent = channels.length
+      ? visible.length + ' من ' + channels.length + ' قناة'
+      : 'لا توجد قنوات';
+    focus = clamp(focus, 0, visible.length);
     paintGrid();
   }
 
   function paintGrid() {
     var kids = ui.grid.children;
     for (var i = 0; i < kids.length; i++) {
-      kids[i].classList.toggle('focus', i === focus);
+      kids[i].classList.toggle('focus', homeArea === 'grid' && i === focus);
     }
-    if (mode === 'home' && kids[focus]) {
+    if (mode === 'home' && homeArea === 'grid' && kids[focus]) {
       kids[focus].scrollIntoView({ block: 'nearest' });
     }
   }
 
   function moveFocus(delta) {
-    focus = clamp(focus + delta, 0, channels.length);
+    focus = clamp(focus + delta, 0, visible.length);
     paintGrid();
   }
 
   function activate() {
-    if (focus === channels.length) openSetup();
-    else play(focus);
+    if (focus === visible.length) openSetup();
+    else play(visible[focus]);
   }
 
   // ---------- setup (URL entry with on-screen keyboard) ----------
@@ -266,6 +327,7 @@
   function closeSetup() {
     ui.setup.classList.add('hidden');
     mode = 'home';
+    paintCats();
     paintGrid();
   }
 
@@ -282,6 +344,10 @@
         channels = list;
         focus = 0;
         store(STORE_KEY, url);
+        buildCats();
+        applyFilter();
+        homeArea = 'grid';
+        renderCats();
         renderGrid();
         buildDrawer();
         closeSetup();
@@ -331,6 +397,7 @@
     ui.watch.classList.add('hidden');
     ui.home.classList.remove('hidden');
     mode = 'home';
+    paintCats();
     paintGrid();
   }
 
@@ -342,7 +409,7 @@
     if (mode === 'watch' || mode === 'drawer') toast('تعذّر تشغيل هذه القناة');
   });
 
-  // ---------- channel drawer ----------
+  // ---------- channel drawer (all channels, while watching) ----------
   function buildDrawer() {
     ui.drawerList.innerHTML = '';
     channels.forEach(function (ch, i) {
@@ -386,6 +453,44 @@
   }
 
   // ---------- remote control / keyboard ----------
+  function homeKeys(e, k) {
+    var cols = gridColumns();
+    if (homeArea === 'cats') {
+      switch (k) {
+        case KEY.LEFT:  catFocus = clamp(catFocus - 1, 0, cats.length - 1); paintCats(); break;
+        case KEY.RIGHT: catFocus = clamp(catFocus + 1, 0, cats.length - 1); paintCats(); break;
+        case KEY.DOWN:  homeArea = 'grid'; focus = clamp(focus, 0, visible.length); paintCats(); paintGrid(); break;
+        case KEY.ENTER: selectCat(catFocus); homeArea = 'grid'; paintCats(); paintGrid(); break;
+        case KEY.BACK:
+        case KEY.ESC:   exitApp(); break;
+        default: return false;
+      }
+      return true;
+    }
+
+    // grid area
+    switch (k) {
+      case KEY.LEFT:  moveFocus(-1); break;
+      case KEY.RIGHT: moveFocus(1); break;
+      case KEY.UP:
+        if (focus < cols) {                       // top row: move up to the category row
+          homeArea = 'cats';
+          catFocus = catIndex;
+          paintGrid();
+          paintCats();
+        } else {
+          moveFocus(-cols);
+        }
+        break;
+      case KEY.DOWN:  moveFocus(cols); break;
+      case KEY.ENTER: activate(); break;
+      case KEY.BACK:
+      case KEY.ESC:   exitApp(); break;
+      default: return false;
+    }
+    return true;
+  }
+
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode;
 
@@ -412,17 +517,7 @@
     }
 
     if (mode === 'home') {
-      switch (k) {
-        case KEY.LEFT:  moveFocus(-1); break;
-        case KEY.RIGHT: moveFocus(1); break;
-        case KEY.UP:    moveFocus(-gridColumns()); break;
-        case KEY.DOWN:  moveFocus(gridColumns()); break;
-        case KEY.ENTER: activate(); break;
-        case KEY.BACK:
-        case KEY.ESC:   exitApp(); break;
-        default: return;
-      }
-      e.preventDefault();
+      if (homeKeys(e, k)) e.preventDefault();
       return;
     }
 
@@ -459,6 +554,7 @@
   buildRows();
   setInterval(tickClock, 1000);
   tickClock();
+  renderCats();
   renderGrid();
 
   var saved = store(STORE_KEY);
