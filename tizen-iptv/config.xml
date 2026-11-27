@@ -9,6 +9,8 @@
     <name>IPTV Player</name>
     <tizen:profile name="tv-samsung"/>
     <feature name="http://tizen.org/feature/screen.size.all"/>
+    <!-- Allow the app to request playlists and streams from any origin (IPTV servers). -->
+    <access origin="*" subdomains="true"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto"/>
 </widget>
