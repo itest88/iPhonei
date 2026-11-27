@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, user-scalable=no">
+  <title>iPTVKSA</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+  <div id="app">
+    <object id="av-player" type="application/avplayer"></object>
+    <video id="html-player" playsinline></video>
+    <div id="screens"></div>
+    <div id="modal"></div>
+    <div id="loading">
+      <img src="img/logo.png" class="loading-logo" alt="">
+      <div class="spinner"></div>
+      <div id="loading-msg"></div>
+    </div>
+    <div id="toast"></div>
+  </div>
+  <script src="js/util.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/screens.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
