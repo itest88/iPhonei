@@ -1,7 +1,0 @@
-[
-  {"id": "ip17pm", "name": "iPhone 17 Pro Max", "storage": "256GB", "price": 5299},
-  {"id": "ip17p",  "name": "iPhone 17 Pro",     "storage": "256GB", "price": 4799},
-  {"id": "ip17",   "name": "iPhone 17",         "storage": "256GB", "price": 3699},
-  {"id": "ipair",  "name": "iPhone Air",        "storage": "256GB", "price": 4299},
-  {"id": "ip16",   "name": "iPhone 16",         "storage": "128GB", "price": 3199}
-]
