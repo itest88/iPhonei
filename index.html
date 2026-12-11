@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>مصروفاتي | My Expenses</title>
+  <meta name="description" content="تطبيق شخصي لإدارة المصروفات والإيرادات والحسابات">
+  <meta name="theme-color" content="#f4f6f5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="مصروفاتي">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <aside id="side" class="side"></aside>
+  <div class="more-sheet" id="moreSheet">
+    <a href="#/accounts"><span>🏦</span>الحسابات والبطاقات</a>
+    <a href="#/categories"><span>🗂️</span>التصنيفات والمحلات</a>
+    <a href="#/budgets"><span>🎯</span>الميزانيات</a>
+    <a href="#/add"><span>✍️</span>إضافة عملية يدوياً</a>
+    <a href="#/settings"><span>⚙️</span>الإعدادات</a>
+  </div>
+  <main id="view" class="view"><div class="empty">جاري التحميل…</div></main>
+  <nav id="bottom" class="bottom"></nav>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript>يتطلب التطبيق تفعيل JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

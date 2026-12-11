@@ -1,0 +1,140 @@
+// الإعدادات: المظهر، القفل برمز، الذكاء الاصطناعي، النسخ الاحتياطي والاستعادة.
+import { S, load, setSetting } from '../state.js';
+import { db } from '../db.js';
+import { CURRENCIES, download, h, sha256, today } from '../util.js';
+import { $, confirmBox, modal, toast } from '../ui.js';
+import { applyTheme } from '../theme.js';
+
+export const APP_VERSION = '1.0.0';
+
+export function render(el) {
+  const st = S.settings;
+  const hasPin = !!st.pinHash;
+  el.innerHTML = `
+  <div class="page-head"><h2>الإعدادات</h2></div>
+
+  <section class="card"><h3>المظهر</h3>
+    <div class="segs">${[['auto', 'تلقائي'], ['light', 'نهاري ☀️'], ['dark', 'ليلي 🌙']].map(([k, v]) => `<button class="seg ${(st.theme || 'auto') === k ? 'on' : ''}" data-theme="${k}">${v}</button>`).join('')}</div>
+    <div class="grid2">
+      <label>العملة الأساسية<select id="baseCur">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${(st.baseCurrency || 'SAR') === k ? 'selected' : ''}>${k} — ${v.ar}</option>`).join('')}</select></label>
+      <label>بداية الأسبوع<select id="week">${[[0, 'الأحد'], [6, 'السبت'], [1, 'الإثنين']].map(([k, v]) => `<option value="${k}" ${(st.weekStart ?? 0) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    </div>
+  </section>
+
+  <section class="card"><h3>🔒 حماية التطبيق</h3>
+    <p class="hint">${hasPin ? 'التطبيق محمي برمز سري، ويُقفل تلقائياً بعد دقيقة من الخروج منه.' : 'أضف رمزاً سرياً (4–8 أرقام) لفتح التطبيق.'}</p>
+    <div class="row wrap"><button class="btn ${hasPin ? '' : 'primary'}" id="pin">${hasPin ? 'تغيير الرمز' : 'تعيين رمز سري'}</button>
+    ${hasPin ? '<button class="btn ghost" id="nopin">إزالة الرمز</button><button class="btn ghost" id="lockNow">قفل الآن</button>' : ''}</div>
+    <p class="hint">بياناتك محفوظة على هذا الجهاز فقط (لا يوجد خادم). احرص على أخذ نسخة احتياطية دورياً.</p>
+  </section>
+
+  <section class="card"><h3>✨ الذكاء الاصطناعي (اختياري)</h3>
+    <p class="hint">المحلّل المدمج يفهم رسائل البنوك السعودية الشائعة بدون إنترنت. للرسائل غير المعتادة يمكنك تفعيل التحليل بنموذج Claude بإدخال مفتاح API خاص بك من console.anthropic.com. يُحفظ المفتاح على جهازك فقط، وتُرسل نصوص الرسائل التي تختار تحليلها إلى Anthropic فقط عند ضغطك زر "تحليل بالذكاء الاصطناعي"، وتُحتسب تكلفتها على حسابك.</p>
+    <label>مفتاح Claude API<input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${h(st.aiKey || '')}"></label>
+    <div class="row"><button class="btn sm" id="saveAi">حفظ المفتاح</button>${st.aiKey ? '<button class="btn sm ghost" id="delAi">حذف المفتاح</button>' : ''}</div>
+  </section>
+
+  <section class="card"><h3>💾 النسخ الاحتياطي والاستعادة</h3>
+    <p class="hint">${st.lastBackup ? 'آخر نسخة احتياطية: ' + h(st.lastBackup) : 'لم تأخذ نسخة احتياطية بعد.'} عدد العمليات: ${S.transactions.length}</p>
+    <div class="row wrap">
+      <button class="btn primary" id="backup">⬇️ تنزيل نسخة احتياطية</button>
+      <label class="btn">⬆️ استعادة من ملف<input type="file" id="restore" accept="application/json,.json" hidden></label>
+    </div>
+    <p class="hint">على الآيفون: احفظ الملف في تطبيق "الملفات" أو iCloud Drive.</p>
+  </section>
+
+  <section class="card"><h3>📲 التثبيت على الجوال</h3>
+    <ol class="help"><li>افتح التطبيق في Safari.</li><li>اضغط زر المشاركة <b>⎋</b>.</li><li>اختر <b>"إضافة إلى الشاشة الرئيسية"</b>.</li></ol>
+    <p class="hint">بعدها يعمل كتطبيق مستقل وبدون إنترنت.</p>
+  </section>
+
+  <section class="card danger-zone"><h3>منطقة الخطر</h3>
+    <button class="btn danger ghost" id="wipe">حذف جميع البيانات</button></section>
+  <p class="hint center">مصروفاتي | My Expenses — الإصدار ${APP_VERSION}</p>`;
+
+  el.querySelectorAll('[data-theme]').forEach((b) =>
+    (b.onclick = async () => { await setSetting('theme', b.dataset.theme); applyTheme(); render(el); })
+  );
+  $('#baseCur', el).onchange = async (e) => { await setSetting('baseCurrency', e.target.value); toast('تم الحفظ'); };
+  $('#week', el).onchange = async (e) => { await setSetting('weekStart', +e.target.value); toast('تم الحفظ'); };
+
+  $('#pin', el).onclick = () => pinDialog(async (pin) => {
+    const salt = crypto.getRandomValues(new Uint32Array(2)).join('-');
+    await setSetting('pinSalt', salt);
+    await setSetting('pinHash', await sha256(salt + pin));
+    await setSetting('pinLen', pin.length);
+    toast('تم تعيين الرمز السري');
+    render(el);
+  });
+  const np = $('#nopin', el);
+  if (np) np.onclick = async () => {
+    if (!(await confirmBox('إزالة الرمز السري؟', { ok: 'إزالة' }))) return;
+    await setSetting('pinHash', null);
+    toast('تمت إزالة الرمز');
+    render(el);
+  };
+  const ln = $('#lockNow', el);
+  if (ln) ln.onclick = () => window.dispatchEvent(new Event('app-lock'));
+
+  $('#saveAi', el).onclick = async () => {
+    const k = $('#aiKey', el).value.trim();
+    if (k && !k.startsWith('sk-')) return toast('صيغة المفتاح غير صحيحة', 'warn');
+    await setSetting('aiKey', k || null);
+    toast(k ? 'تم حفظ المفتاح' : 'تم الحذف');
+    render(el);
+  };
+  const da = $('#delAi', el);
+  if (da) da.onclick = async () => { await setSetting('aiKey', null); render(el); };
+
+  $('#backup', el).onclick = async () => {
+    const data = await db.exportAll();
+    // لا نضع مفتاح الذكاء الاصطناعي في النسخة الاحتياطية
+    data.data.settings = data.data.settings.filter((s) => s.key !== 'aiKey');
+    download(`masrofati-backup-${today()}.json`, JSON.stringify(data), 'application/json');
+    await setSetting('lastBackup', new Date().toLocaleString('ar-SA-u-nu-latn'));
+    toast('تم تنزيل النسخة الاحتياطية');
+    render(el);
+  };
+  $('#restore', el).onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const n = data?.data?.transactions?.length ?? 0;
+      if (!(await confirmBox(`استعادة النسخة (${n} عملية)؟ سيتم استبدال جميع البيانات الحالية.`, { ok: 'استعادة', danger: true }))) return;
+      const keepKey = S.settings.aiKey;
+      await db.importAll(data);
+      if (keepKey) await db.setSetting('aiKey', keepKey);
+      await load();
+      applyTheme();
+      toast('تمت الاستعادة بنجاح');
+      location.hash = '#/';
+    } catch (err) {
+      toast('فشلت الاستعادة: ' + err.message, 'error', 5000);
+    } finally {
+      e.target.value = '';
+    }
+  };
+  $('#wipe', el).onclick = async () => {
+    if (!(await confirmBox('سيتم حذف جميع العمليات والحسابات والتصنيفات نهائياً. هل أخذت نسخة احتياطية؟', { ok: 'حذف الكل', danger: true }))) return;
+    if (!(await confirmBox('تأكيد أخير: حذف كل البيانات؟', { ok: 'نعم، احذف', danger: true }))) return;
+    await db.wipe();
+    location.reload();
+  };
+}
+
+function pinDialog(onDone) {
+  const m = modal(`<h3>الرمز السري</h3><form class="form">
+    <label>الرمز الجديد (4–8 أرقام)<input name="a" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" required></label>
+    <label>تأكيد الرمز<input name="b" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" required></label>
+    <p class="form-err" data-err></p><div class="row-end"><button class="btn primary">حفظ</button></div></form>`);
+  const f = m.el.querySelector('form');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const a = f.a.value, b = f.b.value;
+    if (!/^\d{4,8}$/.test(a)) return (m.el.querySelector('[data-err]').textContent = 'الرمز يجب أن يكون من 4 إلى 8 أرقام');
+    if (a !== b) return (m.el.querySelector('[data-err]').textContent = 'الرمزان غير متطابقين');
+    m.close();
+    onDone(a);
+  };
+}

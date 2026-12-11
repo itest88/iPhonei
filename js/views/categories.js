@@ -1,0 +1,212 @@
+// إدارة التصنيفات الهرمية والمحلات: إضافة، تعديل، حذف، ونقل، وتصنيف "غير المصنف".
+import { S, load } from '../state.js';
+import { db } from '../db.js';
+import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
+import { catById, catPath, childrenOf, descendants } from '../ledger.js';
+import { h, uid } from '../util.js';
+import { $, categoryOptions, confirmBox, modal, toast } from '../ui.js';
+
+let kind = 'expense';
+const open = new Set();
+const COLORS = ['#e8875b', '#d4a72c', '#6aa36f', '#3f8f7f', '#7fb24a', '#5b7fd4', '#c06fb0', '#d45b6a', '#8a8f99', '#a3825b', '#8f6fd4', '#4aa3c0', '#5bb0a3', '#b05b5b', '#2e9e6a'];
+
+export function render(el) {
+  const uncatId = kind === 'income' ? UNCAT_INC : UNCAT_EXP;
+  const unclassified = S.merchants.filter((m) => m.categoryId === uncatId || !S.catMap.has(m.categoryId));
+  const count = new Map();
+  S.transactions.forEach((t) => t.categoryId && count.set(t.categoryId, (count.get(t.categoryId) || 0) + 1));
+  const merchCount = new Map();
+  S.transactions.forEach((t) => t.merchantId && merchCount.set(t.merchantId, (merchCount.get(t.merchantId) || 0) + 1));
+
+  const merchList = (catId) => {
+    const ms = S.merchants.filter((m) => m.categoryId === catId).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return ms.length
+      ? `<div class="merch-list">${ms.map((m) => `<button class="merch" data-merch="${m.id}">${h(m.name)}${m.aliases?.length ? `<small>${h(m.aliases.slice(0, 3).join('، '))}${m.aliases.length > 3 ? '…' : ''}</small>` : ''}${merchCount.get(m.id) ? `<i>${merchCount.get(m.id)}</i>` : ''}</button>`).join('')}</div>`
+      : '';
+  };
+  const node = (c, depth = 0) => {
+    const subs = childrenOf(S, c.id);
+    const isOpen = open.has(c.id);
+    const nMerch = S.merchants.filter((m) => descendants(S, c.id).has(m.categoryId)).length;
+    return `<div class="cat-node d${depth}">
+      <div class="cat-row" data-toggle="${c.id}">
+        <span class="cat-ic" style="--c:${c.color}">${h(c.icon || '•')}</span>
+        <span class="cat-name"><b>${h(c.name)}</b><small>${subs.length ? subs.length + ' فرعي · ' : ''}${nMerch} محل${count.get(c.id) ? ' · ' + count.get(c.id) + ' عملية' : ''}</small></span>
+        <span class="chev">${isOpen ? '▾' : '◂'}</span>
+      </div>
+      ${isOpen ? `<div class="cat-body">
+        ${merchList(c.id)}
+        ${subs.map((s) => node(s, depth + 1)).join('')}
+        <div class="row wrap cat-actions">
+          <button class="btn sm" data-addm="${c.id}">+ محل</button>
+          ${depth === 0 && !c.system ? `<button class="btn sm ghost" data-addsub="${c.id}">+ تصنيف فرعي</button>` : ''}
+          ${!c.system ? `<button class="btn sm ghost" data-editc="${c.id}">تعديل</button>` : ''}
+        </div></div>` : ''}
+    </div>`;
+  };
+
+  const roots = childrenOf(S, null, kind).filter((c) => c.id !== uncatId);
+  el.innerHTML = `
+  <div class="page-head"><h2>التصنيفات والمحلات</h2></div>
+  <div class="tabs">
+    <a href="javascript:void 0" data-kind="expense" class="${kind === 'expense' ? 'on' : ''}">المصروفات</a>
+    <a href="javascript:void 0" data-kind="income" class="${kind === 'income' ? 'on' : ''}">الإيرادات</a>
+  </div>
+  <p class="hint">الهيكل: ${kind === 'income' ? 'إيرادات' : 'مصروفات'} ← التصنيف الرئيسي ← التصنيف الفرعي ← المحل. اضغط على التصنيف لعرض محلاته.</p>
+  ${unclassified.length ? `<div class="card uncat"><h3>❔ محلات غير مصنفة (${unclassified.length})</h3>
+    <p class="hint">صنّفها مرة واحدة وسيتذكر التطبيق تصنيفها في العمليات القادمة.</p>
+    ${unclassified.map((m) => `<div class="uncat-row"><span>${h(m.name)}</span>
+      <select data-classify="${m.id}">${categoryOptions(kind, '', { empty: 'اختر التصنيف…' })}</select></div>`).join('')}</div>` : ''}
+  <div class="row"><button class="btn primary" id="addRoot">+ تصنيف رئيسي</button><input id="mq" type="search" class="grow" placeholder="ابحث عن محل…"></div>
+  <div id="mres"></div>
+  <div class="cat-tree card">${roots.map((c) => node(c)).join('')}</div>`;
+
+  el.querySelectorAll('[data-kind]').forEach((a) => (a.onclick = () => { kind = a.dataset.kind; render(el); }));
+  el.querySelectorAll('[data-toggle]').forEach((r) =>
+    (r.onclick = () => {
+      const id = r.dataset.toggle;
+      open.has(id) ? open.delete(id) : open.add(id);
+      render(el);
+    })
+  );
+  el.querySelectorAll('[data-addm]').forEach((b) => (b.onclick = () => merchantForm(null, b.dataset.addm)));
+  el.querySelectorAll('[data-merch]').forEach((b) => (b.onclick = () => merchantForm(S.merchMap.get(b.dataset.merch))));
+  el.querySelectorAll('[data-addsub]').forEach((b) => (b.onclick = () => categoryForm(null, b.dataset.addsub)));
+  el.querySelectorAll('[data-editc]').forEach((b) => (b.onclick = () => categoryForm(catById(S, b.dataset.editc))));
+  $('#addRoot', el).onclick = () => categoryForm(null, null);
+  el.querySelectorAll('[data-classify]').forEach((s) =>
+    (s.onchange = () => s.value && reassignMerchant(S.merchMap.get(s.dataset.classify), s.value, true))
+  );
+  $('#mq', el).oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    $('#mres', el).innerHTML = q
+      ? `<div class="merch-list card">${S.merchants.filter((m) => [m.name, ...(m.aliases || [])].some((n) => n.toLowerCase().includes(q))).slice(0, 30)
+          .map((m) => `<button class="merch" data-merch2="${m.id}">${h(m.name)}<small>${h(catPath(S, m.categoryId).map((c) => c.name).join(' ← '))}</small></button>`).join('') || '<p class="hint">لا نتائج</p>'}</div>`
+      : '';
+    el.querySelectorAll('[data-merch2]').forEach((b) => (b.onclick = () => merchantForm(S.merchMap.get(b.dataset.merch2))));
+  };
+
+  async function refresh() {
+    await load();
+    render(el);
+  }
+
+  async function reassignMerchant(m, newCat, askPast) {
+    const old = m.categoryId;
+    const past = S.transactions.filter((t) => t.merchantId === m.id && t.categoryId === old);
+    const ops = [{ store: 'merchants', value: { ...m, categoryId: newCat, updatedAt: Date.now() } }];
+    if (past.length && askPast && (await confirmBox(`تحديث ${past.length} عملية سابقة لـ "${m.name}" إلى التصنيف الجديد أيضاً؟`, { ok: 'نعم، حدّثها' }))) {
+      past.forEach((t) => ops.push({ store: 'transactions', value: { ...t, categoryId: newCat, updatedAt: Date.now() } }));
+    }
+    await db.batch(ops);
+    toast(`تم تصنيف ${m.name}`);
+    refresh();
+  }
+
+  function categoryForm(c, parentId) {
+    const isNew = !c;
+    const parent = parentId ? catById(S, parentId) : c?.parentId ? catById(S, c.parentId) : null;
+    c = c || { kind, parentId: parentId || null, icon: parent?.icon || '📁', color: parent?.color || COLORS[S.categories.length % COLORS.length] };
+    const m = modal(`
+      <h3>${isNew ? (parent ? `تصنيف فرعي تحت "${h(parent.name)}"` : 'تصنيف رئيسي جديد') : 'تعديل التصنيف'}</h3>
+      <form class="form">
+        <div class="grid2"><label>الاسم<input name="name" required value="${h(c.name || '')}"></label>
+          <label>الأيقونة (رمز تعبيري)<input name="icon" maxlength="4" value="${h(c.icon || '')}"></label></div>
+        ${!isNew ? `<label>التصنيف الأب<select name="parentId"><option value="">— تصنيف رئيسي —</option>${childrenOf(S, null, c.kind).filter((x) => x.id !== c.id && !x.system).map((x) => `<option value="${x.id}" ${x.id === c.parentId ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></label>` : ''}
+        <label>اللون<div class="colors">${COLORS.map((col) => `<label class="color"><input type="radio" name="color" value="${col}" ${col === c.color ? 'checked' : ''}><i style="background:${col}"></i></label>`).join('')}</div></label>
+        <div class="row-end">${isNew ? '' : '<button type="button" class="btn danger ghost" data-del>حذف</button>'}<button class="btn primary">حفظ</button></div>
+      </form>`);
+    const f = m.el.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!f.name.value.trim()) return;
+      let newParent = f.parentId ? f.parentId.value || null : c.parentId;
+      if (newParent && childrenOf(S, c.id).length) {
+        toast('لا يمكن جعل تصنيف له تصنيفات فرعية تابعاً لتصنيف آخر', 'warn');
+        newParent = c.parentId;
+      }
+      await db.put('categories', {
+        ...c,
+        id: c.id || uid(),
+        name: f.name.value.trim(),
+        icon: f.icon.value.trim() || '📁',
+        color: f.color.value || c.color,
+        parentId: newParent,
+        order: c.order ?? 500,
+        system: false,
+      });
+      if (parentId) open.add(parentId);
+      m.close();
+      toast('تم الحفظ');
+      refresh();
+    };
+    if (!isNew)
+      m.el.querySelector('[data-del]').onclick = async () => {
+        const ids = descendants(S, c.id);
+        const txs = S.transactions.filter((t) => ids.has(t.categoryId));
+        const ms = S.merchants.filter((x) => ids.has(x.categoryId));
+        const bs = S.budgets.filter((b) => ids.has(b.categoryId));
+        const target = c.parentId || (c.kind === 'income' ? UNCAT_INC : UNCAT_EXP);
+        const tName = catById(S, target)?.name;
+        const msg = `حذف "${c.name}"${ids.size > 1 ? ' وتصنيفاته الفرعية' : ''}؟` +
+          (txs.length || ms.length ? ` سيتم نقل ${txs.length} عملية و${ms.length} محل إلى "${tName}".` : '');
+        if (!(await confirmBox(msg, { ok: 'حذف', danger: true }))) return;
+        const ops = [
+          ...[...ids].map((id) => ({ store: 'categories', op: 'del', id })),
+          ...txs.map((t) => ({ store: 'transactions', value: { ...t, categoryId: target } })),
+          ...ms.map((x) => ({ store: 'merchants', value: { ...x, categoryId: target } })),
+          ...bs.map((b) => ({ store: 'budgets', op: 'del', id: b.id })),
+        ];
+        await db.batch(ops);
+        m.close();
+        toast('تم الحذف');
+        refresh();
+      };
+  }
+
+  function merchantForm(mer, catId) {
+    const isNew = !mer;
+    mer = mer || { categoryId: catId, aliases: [] };
+    const k = catById(S, mer.categoryId)?.kind || kind;
+    const m = modal(`
+      <h3>${isNew ? 'إضافة محل' : 'تعديل المحل'}</h3>
+      <form class="form">
+        <label>اسم المحل<input name="name" required value="${h(mer.name || '')}" placeholder="مثال: لولو"></label>
+        <label>التصنيف<select name="categoryId">${categoryOptions(k, mer.categoryId, { empty: null })}</select></label>
+        <label>أسماء بديلة كما تظهر في رسائل البنك (افصل بفاصلة)
+          <textarea name="aliases" rows="2" placeholder="LULU, Lulu Hypermarket">${h((mer.aliases || []).join(', '))}</textarea></label>
+        <p class="hint">يتعلم التطبيق الأسماء البديلة تلقائياً عند تصنيفك لرسائل البنك.</p>
+        ${!isNew ? `<p class="hint">${S.transactions.filter((t) => t.merchantId === mer.id).length} عملية مرتبطة · <a href="#/tx?merchant=${mer.id}" data-close>عرض العمليات</a></p>` : ''}
+        <div class="row-end">${isNew ? '' : '<button type="button" class="btn danger ghost" data-del>حذف</button>'}<button class="btn primary">حفظ</button></div>
+      </form>`);
+    const f = m.el.querySelector('form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const name = f.name.value.trim();
+      if (!name) return;
+      const aliases = f.aliases.value.split(/[,،\n]/).map((s) => s.trim()).filter(Boolean);
+      const newCat = f.categoryId.value;
+      if (!isNew && newCat !== mer.categoryId) {
+        await db.put('merchants', { ...mer, name, aliases });
+        m.close();
+        await load();
+        return reassignMerchant({ ...mer, name, aliases }, newCat, true);
+      }
+      await db.put('merchants', { ...mer, id: mer.id || uid(), name, aliases, categoryId: newCat, createdAt: mer.createdAt || Date.now() });
+      m.close();
+      toast('تم حفظ المحل');
+      refresh();
+    };
+    if (!isNew)
+      m.el.querySelector('[data-del]').onclick = async () => {
+        const n = S.transactions.filter((t) => t.merchantId === mer.id);
+        if (!(await confirmBox(`حذف "${mer.name}"؟${n.length ? ` العمليات (${n.length}) ستبقى بتصنيفها الحالي مع اسم المحل كنص.` : ''}`, { ok: 'حذف', danger: true }))) return;
+        await db.batch([
+          { store: 'merchants', op: 'del', id: mer.id },
+          ...n.map((t) => ({ store: 'transactions', value: { ...t, merchantId: null, merchantRaw: t.merchantRaw || mer.name } })),
+        ]);
+        m.close();
+        refresh();
+      };
+  }
+}
