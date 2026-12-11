@@ -3,7 +3,7 @@ import { S, load } from '../state.js';
 import { db } from '../db.js';
 import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
 import { catById, catPath, childrenOf, descendants } from '../ledger.js';
-import { h, uid } from '../util.js';
+import { h, normalize, uid } from '../util.js';
 import { $, categoryOptions, confirmBox, modal, toast } from '../ui.js';
 
 let kind = 'expense';
@@ -114,9 +114,14 @@ export function render(el) {
           <label>الأيقونة (رمز تعبيري)<input name="icon" maxlength="4" value="${h(c.icon || '')}"></label></div>
         ${!isNew ? `<label>التصنيف الأب<select name="parentId"><option value="">— تصنيف رئيسي —</option>${childrenOf(S, null, c.kind).filter((x) => x.id !== c.id && !x.system).map((x) => `<option value="${x.id}" ${x.id === c.parentId ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></label>` : ''}
         <label>اللون<div class="colors">${COLORS.map((col) => `<label class="color"><input type="radio" name="color" value="${col}" ${col === c.color ? 'checked' : ''}><i style="background:${col}"></i></label>`).join('')}</div></label>
+        ${!isNew && c.parentId && !childrenOf(S, c.id).length ? `<div class="convert-box">
+          <p class="hint">هل هذا اسم مكان تشتري منه (مثل بقالة أو مطعم معيّن)؟ حوّله إلى محل تحت "${h(parent?.name || '')}" مع نقل كل عملياته.</p>
+          <button type="button" class="btn" data-convert>🏪 تحويل إلى محل</button></div>` : ''}
         <div class="row-end">${isNew ? '' : '<button type="button" class="btn danger ghost" data-del>حذف</button>'}<button class="btn primary">حفظ</button></div>
       </form>`);
     const f = m.el.querySelector('form');
+    const conv = m.el.querySelector('[data-convert]');
+    if (conv) conv.onclick = () => convertToMerchant(c, m);
     f.onsubmit = async (e) => {
       e.preventDefault();
       if (!f.name.value.trim()) return;
@@ -162,6 +167,58 @@ export function render(el) {
         toast('تم الحذف');
         refresh();
       };
+  }
+
+  /** تحويل تصنيف فرعي إلى محل تحت التصنيف الأب، مع نقل العمليات والمحلات بدون فقدان أي بيانات */
+  async function convertToMerchant(c, m) {
+    const parentId = c.parentId;
+    const parent = catById(S, parentId);
+    const inside = S.merchants.filter((x) => x.categoryId === c.id);
+    const txs = S.transactions.filter((t) => t.categoryId === c.id);
+    const now = Date.now();
+    const ops = [];
+    let msg;
+
+    if (inside.length <= 1) {
+      // يصبح التصنيف الفرعي محلاً واحداً باسمه، ويُدمج فيه المحل الموجود بداخله (إن وجد)
+      const existing = inside[0] || null;
+      const sameName = S.merchants.find((x) => x.id !== existing?.id && normalize(x.name) === normalize(c.name) && x.categoryId === parentId);
+      const base = sameName || existing || { id: uid(), name: c.name, aliases: [], createdAt: now };
+      const aliases = new Set([...(base.aliases || [])]);
+      for (const src of [existing, sameName].filter(Boolean)) {
+        if (normalize(src.name) !== normalize(c.name)) aliases.add(src.name);
+        (src.aliases || []).forEach((a) => aliases.add(a));
+      }
+      aliases.delete(c.name);
+      const merged = { ...base, name: c.name, aliases: [...aliases].filter((a) => normalize(a) !== normalize(c.name)), categoryId: parentId, updatedAt: now };
+      ops.push({ store: 'merchants', value: merged });
+      if (existing && sameName && existing.id !== merged.id) {
+        ops.push({ store: 'merchants', op: 'del', id: existing.id });
+        S.transactions.filter((t) => t.merchantId === existing.id && t.categoryId !== c.id)
+          .forEach((t) => ops.push({ store: 'transactions', value: { ...t, merchantId: merged.id, updatedAt: now } }));
+      }
+      txs.forEach((t) => ops.push({ store: 'transactions', value: { ...t, categoryId: parentId, merchantId: merged.id, updatedAt: now } }));
+      msg = `سيصبح "${c.name}" محلاً تحت "${parent?.name}"${existing && normalize(existing.name) !== normalize(c.name) ? ` (ويُدمج معه "${existing.name}" كاسم بديل)` : ''}، وتنتقل ${txs.length} عملية إليه.`;
+    } else {
+      // أكثر من محل بالداخل: تُنقل كمحلات مستقلة إلى التصنيف الأب
+      inside.forEach((x) => ops.push({ store: 'merchants', value: { ...x, categoryId: parentId, updatedAt: now } }));
+      txs.forEach((t) => ops.push({ store: 'transactions', value: { ...t, categoryId: parentId, updatedAt: now } }));
+      msg = `يحتوي "${c.name}" على ${inside.length} محلات مختلفة، لذلك ستنتقل كمحلات مستقلة إلى "${parent?.name}" مع ${txs.length} عملية، ويُحذف التصنيف الفرعي.`;
+    }
+
+    // الميزانية: تنتقل للتصنيف الأب إن لم تكن له ميزانية
+    S.budgets.filter((b) => b.categoryId === c.id).forEach((b) => {
+      if (S.budgets.some((x) => x.categoryId === parentId)) ops.push({ store: 'budgets', op: 'del', id: b.id });
+      else ops.push({ store: 'budgets', value: { ...b, categoryId: parentId } });
+    });
+    ops.push({ store: 'categories', op: 'del', id: c.id });
+
+    if (!(await confirmBox(msg + ' لن تُحذف أي عملية.', { ok: 'تحويل' }))) return;
+    await db.batch(ops);
+    open.add(parentId);
+    m.close();
+    toast(inside.length <= 1 ? `تم تحويل "${c.name}" إلى محل ✓` : 'تم نقل المحلات ✓');
+    refresh();
   }
 
   function merchantForm(mer, catId) {
