@@ -26,7 +26,7 @@ export function render(el) {
         <div class="acc-bal ${b < 0 ? 'neg' : ''}">${fmtMoney(b, a.currency)}</div>
       </div>
       ${a.type === 'credit' ? `<div class="credit-info"><span>المستحق: <b class="neg">${fmtMoney(owed, a.currency)}</b></span>${a.creditLimit ? `<span>المتاح: <b>${fmtMoney(a.creditLimit + b, a.currency)}</b> من ${fmtMoney(a.creditLimit, a.currency)}</span>` : ''}</div>` : ''}
-      ${cards.length ? `<div class="card-chips">${cards.map((c) => `<button class="card-chip" data-card="${c.id}">💳 ${h(c.name)} ${c.last4 ? '•' + h(c.last4) : ''} <small>${h(CARD_TYPES[c.type] || '')}</small></button>`).join('')}</div>` : ''}
+      ${cards.length ? `<div class="card-chips">${cards.map((c) => `<button class="card-chip" data-card="${c.id}">💳 ${h(c.name)} ${c.last4 ? '•' + h(c.last4) : ''} <small>${h(CARD_TYPES[c.type] || '')} ✎</small></button>`).join('')}</div>` : ''}
       <div class="row wrap acc-actions">
         <a class="btn sm ghost" href="#/tx?account=${a.id}">العمليات</a>
         ${a.type === 'credit'
@@ -44,6 +44,15 @@ export function render(el) {
   <div class="row wrap"><button class="btn primary" id="addAcc">+ حساب / محفظة</button><button class="btn" id="addCard">+ بطاقة / وسيلة دفع</button>
     <a class="btn ghost" href="#/add?type=transfer">⇄ تحويل بين الحسابات</a></div>
   <div class="acc-list">${active.map(accCard).join('') || '<div class="empty">أضف حسابك الأول</div>'}</div>
+  <div class="page-head sub"><h3>💳 البطاقات ووسائل الدفع (${S.cards.length})</h3><button class="btn sm" data-addcard2>+ بطاقة</button></div>
+  <div class="card">${S.cards.length ? `<div class="cards-list">${S.cards.map((c) => {
+    const acc = S.accounts.find((a) => a.id === c.accountId);
+    return `<div class="card-row">
+      <span class="acc-ic sm">💳</span>
+      <div class="acc-name"><b>${h(c.name)}${c.last4 ? ' •' + h(c.last4) : ''}</b>
+        <small>${h(CARD_TYPES[c.type] || '')}${c.applePay ? ' ·  Apple Pay' : ''} · ${acc ? 'مرتبطة بـ ' + h(acc.name) : '<span class="neg">غير مرتبطة بحساب</span>'}</small></div>
+      <button class="btn sm" data-card="${c.id}">✎ تعديل</button></div>`;
+  }).join('')}</div>` : '<p class="hint">لم تضف أي بطاقة بعد. أضف بطاقاتك بآخر 4 أرقام لتُربط رسائل البنك بها تلقائياً.</p>'}</div>
   ${archived.length ? `<details class="more"><summary>حسابات مؤرشفة (${archived.length})</summary><div class="acc-list">${archived.map(accCard).join('')}</div></details>` : ''}
   <div class="card"><h3>كيف تُحسب الأرصدة؟</h3>
     <ul class="help">
@@ -55,6 +64,7 @@ export function render(el) {
 
   $('#addAcc', el).onclick = () => accountForm();
   $('#addCard', el).onclick = () => cardForm();
+  el.querySelector('[data-addcard2]').onclick = () => cardForm();
   el.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => accountForm(S.accounts.find((a) => a.id === b.dataset.edit))));
   el.querySelectorAll('[data-card]').forEach((b) => (b.onclick = () => cardForm(S.cards.find((c) => c.id === b.dataset.card))));
 
