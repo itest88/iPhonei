@@ -162,6 +162,7 @@ export function renderSms(el) {
           ${f.applePay ? `<span> Apple Pay</span>` : ''}
           ${f.location ? `<span>📍 ${h(f.location)}</span>` : ''}
           ${f.balanceAfter != null ? `<span>🏦 الرصيد ${fmtMoney(f.balanceAfter, f.balanceCurrency || f.currency || 'SAR')}</span>` : ''}
+          ${f.availableAfter != null ? `<span>💳 المتاح للصرف ${fmtMoney(f.availableAfter, f.currency || 'SAR')}</span>` : ''}
         </div>
         ${r.report.missing.length ? `<p class="hint">غير مذكور في الرسالة: ${r.report.missing.join('، ')}</p>` : ''}
         ${r.draft.notes.map((n) => `<p class="hint warn">ℹ️ ${h(n)}</p>`).join('')}
@@ -200,12 +201,28 @@ export function renderSms(el) {
       // مطابقة الرصيد مع رصيد البنك
       const balBox = card.querySelector('.bal-check');
       const checkBal = () => {
-        if (d.balanceAfter == null) return;
+        if (d.balanceAfter == null && d.availableAfter == null) return;
         const accId = form.form.accountId.value;
         if (!accId) return (balBox.innerHTML = '');
         const { tx } = form.value();
         const sign = tx.type === 'expense' ? -1 : tx.type === 'income' ? 1 : -1;
         const projected = accountBalance(S, accId) + sign * (tx.amount || 0);
+        if (d.balanceAfter == null) {
+          // رسالة بطاقة ائتمانية: «الصرف المتبقي» = الحد الائتماني + الرصيد (السالب)
+          const acc = S.accounts.find((a) => a.id === accId);
+          const cur = accCurrency(accId);
+          if (!acc || acc.type !== 'credit') return (balBox.innerHTML = '');
+          if (!acc.creditLimit) {
+            balBox.innerHTML = `<p class="hint">المتاح للصرف حسب البنك ${fmtMoney(d.availableAfter, cur)}. أضف «الحد الائتماني» في إعدادات الحساب ليقارنه التطبيق تلقائياً.</p>`;
+            return;
+          }
+          const avail = acc.creditLimit + projected;
+          const diff = d.availableAfter - avail;
+          balBox.innerHTML = diff === 0
+            ? `<p class="hint ok">✓ المتاح للصرف بعد الحفظ سيطابق رسالة البنك.</p>`
+            : `<p class="hint warn">المتاح للصرف في الرسالة ${fmtMoney(d.availableAfter, cur)} وفي التطبيق بعد الحفظ ${fmtMoney(avail, cur)} (فرق ${fmtMoney(diff, cur)}). قد توجد عمليات غير مسجلة على البطاقة.</p>`;
+          return;
+        }
         const diff = d.balanceAfter - projected;
         balBox.innerHTML = diff === 0
           ? `<p class="hint ok">✓ الرصيد بعد الحفظ سيطابق رصيد البنك في الرسالة.</p>`

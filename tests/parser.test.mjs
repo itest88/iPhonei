@@ -238,3 +238,19 @@ test('المطابقة التقريبية لا تخلط بين المحلات ا
     assert.equal(matchMerchant(seed.merchants, raw), null, raw + ' → ' + matchMerchant(seed.merchants, raw)?.name);
   }
 });
+
+test('رسالة بطاقة ائتمانية مع الصرف المتبقي', () => {
+  const msg = 'شراء-POS\nبـ15.00 SAR\nمن Kamshet Z\nإئتمانية **4084 (Apple Pay)\nفي 01/12/26 12:34\nالصرف المتبقي 28.39 SAR';
+  const f = extractFields(msg, new Date('2026-12-11T10:00:00'));
+  assert.equal(f.kind, 'purchase');
+  assert.equal(f.amount, 1500);
+  assert.equal(f.merchantRaw, 'Kamshet Z');
+  assert.equal(f.cardLast4, '4084');
+  assert.equal(f.cardType, 'credit');
+  assert.equal(f.applePay, true);
+  assert.equal(f.date, '2026-12-01');
+  assert.equal(f.dateAmbiguous, false);
+  assert.equal(f.time, '12:34');
+  assert.equal(f.balanceAfter, null);
+  assert.equal(f.availableAfter, 2839);
+});

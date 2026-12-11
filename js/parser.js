@@ -72,8 +72,18 @@ function extractBalance(t) {
   return { value: parseMoney(m[2]), currency: mapCur(m[1] || m[3]), span: m[0] };
 }
 
-function extractAmount(t, balanceSpan) {
-  const text = balanceSpan ? t.replace(balanceSpan, ' ') : t;
+const AVAIL_LABEL = String.raw`(?:الصرف\s*المتبقي|المتبقي\s*للصرف|المبلغ\s*المتاح|الحد\s*المتاح|المتاح\s*للصرف|الرصيد\s*المتاح\s*للصرف|available\s*(?:limit|credit|to\s*spend))`;
+
+function extractAvailable(t) {
+  const re = new RegExp(String.raw`(?<![\p{L}])` + AVAIL_LABEL + String.raw`\s*[:：]?\s*(?:` + CUR_RX + String.raw`\s*)?` + NUM_RX + String.raw`\s*(?:` + CUR_RX + ')?', 'iu');
+  const m = t.match(re);
+  if (!m) return null;
+  return { value: parseMoney(m[2]), currency: mapCur(m[1] || m[3]), span: m[0] };
+}
+
+function extractAmount(t, ...spans) {
+  let text = t;
+  for (const sp of spans) if (sp) text = text.replace(sp, ' ');
   // أ) بعد كلمة "مبلغ" وما يشابهها
   const labeled = new RegExp(
     String.raw`(?<![\p{L}])(?:بمبلغ|المبلغ|مبلغ|بقيمة|قيمة|بـ|amount|amt|for|of)(?![\p{L}])\s*[:：]?\s*(?:` + CUR_RX + String.raw`\s*)?` + NUM_RX + String.raw`\s*(?:` + CUR_RX + ')?',
@@ -133,7 +143,12 @@ export function extractDate(t, refDate = new Date()) {
   if (m) {
     const a = +m[1], b = +m[2], c = +m[3];
     const cands = [validDate(c, b, a), validDate(a, b, c)].filter(Boolean);
-    const uniq = [...new Set(cands)];
+    const minRef = new Date(refDate);
+    minRef.setDate(minRef.getDate() - 400);
+    let uniq = [...new Set(cands)];
+    // تجاهل القراءات الأقدم من 13 شهراً تقريباً (مثل 2001) إذا وُجدت قراءة معقولة
+    const recent = uniq.filter((d) => d >= ymd(minRef));
+    if (recent.length) uniq = recent;
     if (uniq.length === 1) return { date: uniq[0], ambiguous: false };
     if (uniq.length === 2) {
       const notFuture = uniq.filter((d) => d <= ref);
@@ -196,12 +211,12 @@ function extractCard(t) {
   }
   let cardType = null;
   if (/مدى|mada|مدي/i.test(t)) cardType = 'mada';
-  else if (/ائتمان|ائتمانية|credit\s*card|بطاقة الائتمان/i.test(t)) cardType = 'credit';
+  else if (/[اإأ]ئتمان|credit\s*card|بطاقة الائتمان/i.test(t)) cardType = 'credit';
   else if (/مسبقة الدفع|prepaid/i.test(t)) cardType = 'prepaid';
   let network = null;
   if (/visa|فيزا/i.test(t)) network = 'Visa';
   else if (/master\s*card|ماستر/i.test(t)) network = 'Mastercard';
-  const applePay = /apple\s*pay|[اأآ]بل\s*باي|(?:مدى|مدي|mada|فيزا|visa|ماستر|master\w*|ائتمانية)\s*[-–_/]\s*(?:[اأآ]بل|apple)/i.test(t);
+  const applePay = /apple\s*pay|[اأآ]بل\s*باي|(?:مدى|مدي|mada|فيزا|visa|ماستر|master\w*|[اإأ]ئتمانية)\s*[-–_/]\s*(?:[اأآ]بل|apple)/i.test(t);
   return { last4, cardType, network, applePay };
 }
 
@@ -238,8 +253,9 @@ export const KIND_LABELS = {
 /** استخراج الحقول الخام من رسالة واحدة (بدون أي تخمين) */
 export function extractFields(text, refDate = new Date()) {
   const t = toLatinDigits(text).replace(/[‘’`´]/g, "'").replace(/ /g, ' ');
-  const bal = extractBalance(t);
-  const amt = extractAmount(t, bal?.span);
+  const avail = extractAvailable(t);
+  const bal = extractBalance(avail ? t.replace(avail.span, ' ') : t);
+  const amt = extractAmount(t, bal?.span, avail?.span);
   const dt = extractDate(t, refDate);
   const time = extractTime(t);
   const card = extractCard(t);
@@ -278,6 +294,7 @@ export function extractFields(text, refDate = new Date()) {
     accountLast4,
     balanceAfter: bal?.value ?? null,
     balanceCurrency: bal?.currency ?? null,
+    availableAfter: avail?.value ?? null,
   };
   return f;
 }
@@ -471,6 +488,7 @@ export function buildDraft(f, ctx) {
     method,
     location: f.location,
     balanceAfter: f.balanceAfter,
+    availableAfter: f.availableAfter ?? null,
     notes,
   };
 }
@@ -487,7 +505,7 @@ export function fieldReport(f) {
     ['آخر 4 أرقام', !!f.cardLast4],
     ['وسيلة الدفع', !!(f.cardType || f.applePay || f.network)],
     ['العملة', !!f.currency],
-    ['الرصيد بعد العملية', f.balanceAfter != null],
+    ['الرصيد بعد العملية', f.balanceAfter != null || f.availableAfter != null],
   ];
   return { found: list.filter((x) => x[1]).map((x) => x[0]), missing: list.filter((x) => !x[1]).map((x) => x[0]) };
 }

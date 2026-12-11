@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل التطبيق يعمل بدون إنترنت. غيّر VERSION عند كل تحديث.
-const VERSION = 'masrofati-v1.0.4';
+const VERSION = 'masrofati-v1.0.5';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/seed.js', 'js/util.js', 'js/ledger.js', 'js/parser.js', 'js/ai.js', 'js/charts.js',
