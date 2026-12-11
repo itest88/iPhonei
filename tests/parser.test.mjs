@@ -207,3 +207,34 @@ test('رقم الحساب المقنّع لا يُقرأ كبطاقة', () => {
   assert.equal(r.fields.accountLast4, '5678');
   assert.equal(r.draft.notes.some((n) => n.includes('غير معرّفة')), false);
 });
+
+test('رسالة مدى-ابل مع اسم ملتصق وسطر تكميلي، ومطابقة عربي/إنجليزي تقريبية', () => {
+  const merchants = [...seed.merchants, { id: 'neb', name: 'بقالة النبراس', aliases: [], categoryId: 'grocery' }];
+  const msg = 'شراء-POS\nبـ20 SAR\nمنALNEBRAS\nمدى-ابل*3421\n30/11/26 18:58\n\nتم الشراء من ALNEBRAS';
+  const res = parseMessages(msg, { ...ctx, merchants }, REF);
+  assert.equal(res.length, 1);
+  const [r] = res;
+  assert.equal(r.fields.amount, 2000);
+  assert.equal(r.fields.merchantRaw, 'ALNEBRAS');
+  assert.equal(r.fields.date, '2026-11-30');
+  assert.equal(r.fields.dateAmbiguous, false);
+  assert.equal(r.fields.time, '18:58');
+  assert.equal(r.fields.cardLast4, '3421');
+  assert.equal(r.fields.applePay, true);
+  assert.equal(r.draft.merchantId, 'neb');
+  assert.equal(r.draft.categoryId, 'grocery');
+});
+
+test('المطابقة التقريبية لا تخلط بين المحلات المعروفة', () => {
+  // كل اسم بديل لاتيني لمحل افتراضي يجب أن يطابق محله هو
+  for (const m of seed.merchants) {
+    for (const a of m.aliases.filter((x) => /[A-Za-z]{3}/.test(x))) {
+      const got = matchMerchant(seed.merchants, a.toUpperCase() + ' RIYADH');
+      assert.equal(got?.id, m.id, `${a} → ${got?.name}`);
+    }
+  }
+  // أسماء غير موجودة لا تطابق شيئاً
+  for (const raw of ['ALMANSOUR TRADING', 'ZAD FOODS', 'MARWA CAFE', 'SHAWARMER', 'BAIT ALSHAWARMA', 'NAHAM BAKERY']) {
+    assert.equal(matchMerchant(seed.merchants, raw), null, raw + ' → ' + matchMerchant(seed.merchants, raw)?.name);
+  }
+});

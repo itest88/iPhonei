@@ -30,7 +30,13 @@ export function splitMessages(text) {
     cur.push(line);
   }
   flush();
-  return msgs;
+  // جزء بلا مبلغ بعد رسالة (مثل "تم الشراء من ALNEBRAS") يُعتبر تكملة لها وليس رسالة مستقلة
+  const merged = [];
+  for (const m of msgs) {
+    if (merged.length && !AMOUNT_HINT.test(m)) merged[merged.length - 1] += '\n' + m;
+    else merged.push(m);
+  }
+  return merged;
 }
 
 /* ------------------------------------------------------------------ */
@@ -131,6 +137,7 @@ export function extractDate(t, refDate = new Date()) {
     if (uniq.length === 1) return { date: uniq[0], ambiguous: false };
     if (uniq.length === 2) {
       const notFuture = uniq.filter((d) => d <= ref);
+      if (notFuture.length === 1) return { date: notFuture[0], ambiguous: false };
       const pool = notFuture.length ? notFuture : uniq;
       pool.sort((x, y) => Math.abs(new Date(ref) - new Date(x)) - Math.abs(new Date(ref) - new Date(y)));
       return { date: pool[0], ambiguous: true, alternatives: uniq };
@@ -166,7 +173,8 @@ function cleanName(s) {
 }
 
 function labeledValue(t, labels) {
-  const re = new RegExp(String.raw`(?:^|[\s\n])(?:` + labels + String.raw`)(?![\p{L}])\s*[:：]?\s*(.+?)` + STOP, 'imu');
+  // الكلمة الدالة قد تلتصق باسم مكتوب بلغة أخرى: "منALNEBRAS"
+  const re = new RegExp(String.raw`(?:^|[\s\n])(?:` + labels + String.raw`)(?:(?<=[\u0600-\u06FF])(?![\u0600-\u06FF])|(?<=[A-Za-z])(?![A-Za-z])|(?<=[^\p{L}]))\s*[:：]?\s*(.+?)` + STOP, 'imu');
   const m = t.match(re);
   return m ? cleanName(m[1]) : null;
 }
@@ -193,7 +201,7 @@ function extractCard(t) {
   let network = null;
   if (/visa|فيزا/i.test(t)) network = 'Visa';
   else if (/master\s*card|ماستر/i.test(t)) network = 'Mastercard';
-  const applePay = /apple\s*pay|ابل\s*باي|أبل\s*باي|آبل\s*باي/i.test(t);
+  const applePay = /apple\s*pay|[اأآ]بل\s*باي|(?:مدى|مدي|mada|فيزا|visa|ماستر|master\w*|ائتمانية)\s*[-–_/]\s*(?:[اأآ]بل|apple)/i.test(t);
   return { last4, cardType, network, applePay };
 }
 
@@ -277,6 +285,20 @@ export function extractFields(text, refDate = new Date()) {
 /* ------------------------------------------------------------------ */
 /* 3) مطابقة المحل والحساب واقتراح التصنيف (من بيانات المستخدم وتعلّمه)  */
 /* ------------------------------------------------------------------ */
+// هيكل صوتي تقريبي للاسم بحروف لاتينية بدون حروف العلة: "النبراس" و "ALNEBRAS" كلاهما "lnbrs"
+const AR2LAT = { ا: '', ب: 'b', ت: 't', ث: 's', ج: 'j', ح: '', خ: 'k', د: 'd', ذ: 'z', ر: 'r', ز: 'z', س: 's', ش: 's', ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: '', غ: 'j', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: '', و: '', ي: '', ء: '' };
+export function skeleton(s) {
+  const n = normalize(s);
+  let out = '';
+  for (const ch of n) {
+    if (ch in AR2LAT) out += AR2LAT[ch];
+    else if (/[a-z]/.test(ch)) out += ({ a: '', e: '', i: '', o: '', u: '', y: '', w: '', h: '', q: 'k', c: 'k', g: 'j', v: 'f', p: 'b', x: 'ks' })[ch] ?? ch;
+  }
+  return out.replace(/(.)\1+/g, '$1');
+}
+const hasArabic = (s) => /[\u0600-\u06FF]/.test(s);
+const hasLatin = (s) => /[A-Za-z]/.test(s);
+
 export function matchMerchant(merchants, raw) {
   if (!raw) return null;
   const n = normalize(raw);
@@ -297,6 +319,25 @@ export function matchMerchant(merchants, raw) {
       }
     }
   }
+  if (best) return best;
+  // مطابقة تقريبية بين الكتابة العربية والإنجليزية (أضعف من المطابقة المباشرة)
+  const rs = skeleton(raw);
+  if (rs.length < 4) return null;
+  for (const m of merchants) {
+    for (const name of [m.name, ...(m.aliases || [])]) {
+      if (!((hasArabic(name) && hasLatin(raw)) || (hasLatin(name) && hasArabic(raw)))) continue;
+      const ms = skeleton(name);
+      if (ms.length < 4) continue;
+      let score = 0;
+      if (ms === rs) score = 200 + ms.length;
+      else if (ms.includes(rs) || rs.includes(ms)) score = 100 + Math.min(ms.length, rs.length);
+      if (score > bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+  }
+  if (best) best = { ...best, approximate: true };
   return best;
 }
 
@@ -336,6 +377,7 @@ export function buildDraft(f, ctx) {
       merchant = matchMerchant(merchants, raw);
       categoryId = merchant ? merchant.categoryId : uncatExp;
       if (!merchant && raw) notes.push('لم يتم التعرف على المحل — سيُوضع في "غير مصنف" ما لم تختر تصنيفاً.');
+      if (merchant?.approximate) notes.push(`تعرّف تقريبي: "${raw}" ← "${merchant.name}". تأكد أنه نفس المحل؛ عند الحفظ سيُحفظ "${raw}" كاسم بديل.`);
       if (f.kind === 'bill' && !method) method = 'bank_transfer';
       break;
     }
