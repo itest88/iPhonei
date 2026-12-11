@@ -254,3 +254,12 @@ test('رسالة بطاقة ائتمانية مع الصرف المتبقي', ()
   assert.equal(f.balanceAfter, null);
   assert.equal(f.availableAfter, 2839);
 });
+
+test('عند تشابه الاسم يُفضَّل المحل الذي تعلّمه المستخدم مؤخراً', () => {
+  const ms = [
+    { id: 'a', name: 'جرير', aliases: ['Jarir'], updatedAt: 1 },
+    { id: 'b', name: 'مكتبة جرير', aliases: ['Jarir'], updatedAt: 5 },
+  ];
+  assert.equal(matchMerchant(ms, 'Jarir').id, 'b');
+  assert.equal(matchMerchant(ms, 'JARIR RIYADH').id, 'b');
+});

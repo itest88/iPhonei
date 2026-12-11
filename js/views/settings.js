@@ -5,7 +5,7 @@ import { CURRENCIES, download, h, sha256, today } from '../util.js';
 import { $, confirmBox, modal, toast } from '../ui.js';
 import { applyTheme } from '../theme.js';
 
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '1.0.6';
 
 export function render(el) {
   const st = S.settings;

@@ -330,7 +330,8 @@ export function matchMerchant(merchants, raw) {
       if (a === n) score = 1000 + a.length;
       else if (a.length >= 3 && n.includes(a)) score = 500 + a.length; // "MCDONALDS RIYADH 123" يحتوي "mcdonalds"
       else if (n.length >= 4 && a.includes(n)) score = 300 + n.length;
-      if (score > bestScore) {
+      // عند التعادل يُفضَّل المحل الذي علّمه المستخدم مؤخراً
+      if (score > bestScore || (score && score === bestScore && (m.updatedAt || 0) > (best.updatedAt || 0))) {
         bestScore = score;
         best = m;
       }
