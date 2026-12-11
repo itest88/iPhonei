@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل التطبيق يعمل بدون إنترنت. غيّر VERSION عند كل تحديث.
-const VERSION = 'masrofati-v1.0.2';
+const VERSION = 'masrofati-v1.0.3';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/seed.js', 'js/util.js', 'js/ledger.js', 'js/parser.js', 'js/ai.js', 'js/charts.js',
@@ -24,7 +24,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         if (res.ok) caches.open(VERSION).then((c) => c.put(e.request, copy));
