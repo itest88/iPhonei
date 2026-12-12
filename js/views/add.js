@@ -59,7 +59,45 @@ export async function renderManual(el, params = {}, editId = null) {
 /* ---------------- لصق الرسائل البنكية ---------------- */
 let lastText = '';
 
-export function renderSms(el) {
+// علامة صندوق الوارد التي يضيفها اختصار iPhone قبل الرسائل المنسوخة للحافظة
+export const INBOX_MARK = '#مصروفاتي';
+const hasMark = (t) => (t || '').includes(INBOX_MARK);
+const stripMark = (t) => (t || '').split(INBOX_MARK).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+/** قراءة الحافظة (يجب أن تُستدعى من ضغطة زر). تُرجع null عند الفشل. */
+async function readClipboard() {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    toast('اسمح بالوصول للحافظة («لصق») أو الصق يدوياً بالضغط المطوّل', 'warn', 4000);
+    return null;
+  }
+}
+async function clearInbox() {
+  try { await navigator.clipboard.writeText(''); } catch { /* لا يهم */ }
+}
+
+/** زر «استيراد رسائل البنك» في الرئيسية: يقرأ الحافظة ثم يفتح شاشة التحليل */
+export async function importFromClipboard() {
+  const t = await readClipboard();
+  if (t == null) return;
+  if (!t.trim()) return toast('الحافظة فارغة — لا توجد رسائل جديدة', 'warn');
+  lastText = hasMark(t) ? stripMark(t) : t.trim();
+  if (hasMark(t)) clearInbox();
+  location.hash = '#/add/sms?auto=1';
+}
+
+export function renderSms(el, params = {}) {
+  let autoRun = false;
+  if (params.text) {
+    // فُتح من اختصار iPhone برابط يحمل نص الرسالة
+    lastText = stripMark(params.text);
+    autoRun = true;
+    history.replaceState(null, '', location.pathname + location.search + '#/add/sms');
+  } else if (params.auto) {
+    autoRun = !!lastText.trim();
+    history.replaceState(null, '', location.pathname + location.search + '#/add/sms');
+  }
   const hasAI = !!S.settings.aiKey;
   el.innerHTML = `
   <div class="page-head"><h2>إضافة عملية</h2></div>${tabs('sms')}
@@ -86,15 +124,21 @@ export function renderSms(el) {
     $('#bulk', el).innerHTML = '';
   };
   $('#paste', el).onclick = async () => {
-    try {
-      const t = await navigator.clipboard.readText();
+    const t = await readClipboard();
+    if (t == null) return;
+    if (!t.trim()) return toast('الحافظة فارغة', 'warn');
+    if (hasMark(t)) {
+      // رسائل جمعها الاختصار تلقائياً: نستبدل النص ونحلل مباشرة ثم نفرّغ الصندوق
+      ta.value = lastText = stripMark(t);
+      clearInbox();
+      analyze(false);
+    } else {
       ta.value = lastText = (ta.value ? ta.value + '\n\n' : '') + t;
-    } catch {
-      toast('اسمح بالوصول للحافظة أو الصق يدوياً (اضغط مطولاً ثم لصق)', 'warn');
     }
   };
   $('#parse', el).onclick = () => analyze(false);
   if (hasAI) $('#ai', el).onclick = () => analyze(true);
+  if (autoRun) setTimeout(() => analyze(false), 0);
 
   async function analyze(useAI) {
     const text = ta.value.trim();

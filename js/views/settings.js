@@ -4,8 +4,9 @@ import { db } from '../db.js';
 import { CURRENCIES, download, h, sha256, today } from '../util.js';
 import { $, confirmBox, modal, toast } from '../ui.js';
 import { applyTheme } from '../theme.js';
+import { INBOX_MARK as INBOX } from './add.js';
 
-export const APP_VERSION = '1.0.6';
+export const APP_VERSION = '1.0.7';
 
 export function render(el) {
   const st = S.settings;
@@ -43,6 +44,8 @@ export function render(el) {
     <p class="hint">على الآيفون: احفظ الملف في تطبيق "الملفات" أو iCloud Drive.</p>
   </section>
 
+  ${autoSmsSection()}
+
   <section class="card"><h3>📲 التثبيت على الجوال</h3>
     <ol class="help"><li>افتح التطبيق في Safari.</li><li>اضغط زر المشاركة <b>⎋</b>.</li><li>اختر <b>"إضافة إلى الشاشة الرئيسية"</b>.</li></ol>
     <p class="hint">بعدها يعمل كتطبيق مستقل وبدون إنترنت.</p>
@@ -52,6 +55,11 @@ export function render(el) {
     <button class="btn danger ghost" id="wipe">حذف جميع البيانات</button></section>
   <p class="hint center">مصروفاتي | My Expenses — الإصدار ${APP_VERSION}</p>`;
 
+  el.querySelectorAll('[data-copy]').forEach((b) =>
+    (b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); toast('تم النسخ ✓'); } catch { toast('انسخ النص يدوياً', 'warn'); }
+    })
+  );
   el.querySelectorAll('[data-theme]').forEach((b) =>
     (b.onclick = async () => { await setSetting('theme', b.dataset.theme); applyTheme(); render(el); })
   );
@@ -137,4 +145,42 @@ function pinDialog(onDone) {
     m.close();
     onDone(a);
   };
+}
+
+// ---- دليل القراءة التلقائية لرسائل البنك عبر تطبيق «الاختصارات» ----
+function autoSmsSection() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const url = location.origin + location.pathname + '#/add/sms?text=';
+  const trigger = `
+    <li>افتح تطبيق <b>الاختصارات</b> ← تبويب <b>الأتمتة</b> ← <b>＋</b> ← اختر <b>«رسالة»</b>.</li>
+    <li>في <b>«المرسل»</b> اختر اسم البنك (أو استخدم <b>«الرسالة تحتوي على»</b> واكتب <code>SAR</code>)، ثم اختر <b>«تشغيل فوراً»</b> ← <b>التالي</b> ← <b>«اختصار جديد فارغ»</b>.</li>`;
+  const inputNote = `<p class="hint">💡 «مدخل الاختصار»: اضغط على المتغير واختر <b>«المحتوى»</b> حتى يُؤخذ نص الرسالة فقط.</p>`;
+  const clip = `
+  <div class="method ${standalone ? 'rec' : ''}"><h4>الطريقة 1: صندوق الحافظة ${standalone ? '<small class="badge ok">موصى بها لك</small>' : ''}</h4>
+    <p class="hint">تناسب من يفتح التطبيق من أيقونة الشاشة الرئيسية. الاختصار يجمع الرسائل الجديدة في الحافظة تلقائياً، وأنت متى ما فتحت التطبيق تضغط <b>«📥 استيراد رسائل البنك»</b> فتُحلَّل كلها دفعة واحدة.</p>
+    <ol class="steps">${trigger}
+      <li>أضف إجراء <b>«الحصول على الحافظة»</b>.</li>
+      <li>أضف إجراء <b>«إذا»</b>: <b>الحافظة</b> ← <b>«تحتوي على»</b> ← <code>${INBOX}</code> <button class="btn sm ghost" data-copy="${INBOX}">نسخ</button></li>
+      <li>داخل <b>«إذا»</b> أضف إجراء <b>«نص»</b> واكتب فيه: متغير <b>الحافظة</b>، ثم سطرين جديدين، ثم متغير <b>مدخل الاختصار</b>.</li>
+      <li>داخل <b>«وإلا»</b> أضف إجراء <b>«نص»</b> واكتب: <code>${INBOX}</code> ثم سطر جديد، ثم متغير <b>مدخل الاختصار</b>.</li>
+      <li>بعد <b>«انتهاء إذا»</b> أضف <b>«نسخ إلى الحافظة»</b> واختر المتغير <b>«نتيجة إذا»</b>.</li>
+      <li>(اختياري) أضف <b>«إظهار إشعار»</b>: «رسالة بنكية جديدة في مصروفاتي».</li>
+      <li>احفظ. أول مرة سيسألك الآيفون عن السماح بالحافظة: اختر <b>«السماح دائماً»</b>.</li>
+    </ol>${inputNote}
+    <p class="hint">لا تقلق من التكرار: إذا استوردت نفس الرسالة مرتين يكشفها التطبيق. وبعد الاستيراد يُفرَّغ الصندوق تلقائياً. إذا نسخت شيئاً آخر قبل الاستيراد، الصق الرسائل يدوياً.</p>
+  </div>`;
+  const link = `
+  <div class="method ${standalone ? '' : 'rec'}"><h4>الطريقة 2: فتح التطبيق مباشرة بالرسالة ${standalone ? '' : '<small class="badge ok">موصى بها لك</small>'}</h4>
+    <p class="hint">تفتح «مصروفاتي» فوراً والرسالة محللة وجاهزة للحفظ. ⚠️ الروابط تفتح في <b>Safari</b>، وبيانات Safari منفصلة عن أيقونة الشاشة الرئيسية؛ لذا استخدمها فقط إذا كنت تستخدم التطبيق من Safari.</p>
+    <ol class="steps">${trigger}
+      <li>أضف إجراء <b>«ترميز URL»</b> على <b>مدخل الاختصار</b>.</li>
+      <li>أضف إجراء <b>«نص»</b> والصق فيه الرابط التالي، ثم أضف بعده متغير <b>«نص مرمّز بـ URL»</b>:
+        <span class="code-line">${h(url)}</span><button class="btn sm ghost" data-copy="${h(url)}">نسخ الرابط</button></li>
+      <li>أضف إجراء <b>«فتح عناوين URL»</b> على النص.</li>
+    </ol>${inputNote}
+  </div>`;
+  return `<section class="card"><h3>⚡ القراءة التلقائية لرسائل البنك</h3>
+    <p class="hint">اجعل الآيفون يرسل رسائل البنك إلى التطبيق بدون نسخ ولصق، عبر تطبيق «الاختصارات». لن تُحفظ أي عملية قبل مراجعتك.</p>
+    <details><summary><b>عرض خطوات الإعداد</b></summary>${standalone ? clip + link : link + clip}</details>
+  </section>`;
 }

@@ -6,6 +6,7 @@ import {
 import { addMonths, fmtMoney, h, monthKey, monthName, monthRange, shortMonth, today } from '../util.js';
 import { columns, donut, hbars, line } from '../charts.js';
 import { txRow } from '../ui.js';
+import { importFromClipboard } from './add.js';
 
 let viewMonth = null;
 
@@ -41,6 +42,8 @@ export function render(el) {
     <div class="acc-strip">${S.accounts.filter((a) => !a.archived).map((a) => `<a href="#/tx?account=${a.id}" class="acc-chip">
       <small>${h(a.name)}</small><b class="${(nw.balances[a.id] || 0) < 0 ? 'neg' : ''}">${fmtMoney(nw.balances[a.id] || 0, a.currency)}</b></a>`).join('')}</div>
   </section>
+
+  <button class="btn inbox-btn" id="inbox">📥 استيراد رسائل البنك من الحافظة</button>
 
   <div class="month-nav">
     <button class="icon-btn" data-m="-1" aria-label="الشهر السابق">›</button>
@@ -90,6 +93,7 @@ export function render(el) {
   <section class="card"><h3>آخر العمليات <a class="link" href="#/tx">عرض الكل</a></h3>
     ${recent.length ? `<div class="tx-list">${recent.map(txRow).join('')}</div>` : '<p class="hint">لا توجد عمليات بعد.</p>'}</section>`;
 
+  el.querySelector('#inbox').onclick = () => importFromClipboard();
   el.querySelectorAll('[data-m]').forEach((b) =>
     b.addEventListener('click', () => {
       viewMonth = addMonths(viewMonth, +b.dataset.m);

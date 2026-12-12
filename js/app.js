@@ -59,7 +59,7 @@ async function route() {
     if (!a) home.render(view);
     else if (a === 'tx' && b) await txv.renderDetails(view, b);
     else if (a === 'tx') txv.render(view, params);
-    else if (a === 'add' && b === 'sms') add.renderSms(view);
+    else if (a === 'add' && b === 'sms') add.renderSms(view, params);
     else if (a === 'add') add.renderManual(view, params);
     else if (a === 'edit' && b) add.renderManual(view, {}, b);
     else if (a === 'accounts') accounts.render(view);

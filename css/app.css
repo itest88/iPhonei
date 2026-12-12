@@ -390,3 +390,14 @@ ul.help li, ol.help li { margin-bottom: 4px; }
 .shake { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(8px); } 75% { transform: translateX(-8px); } }
 .danger-zone { border-color: color-mix(in srgb, var(--neg) 30%, transparent); }
+
+/* زر استيراد رسائل البنك */
+.inbox-btn{width:100%;margin:12px 0 4px;justify-content:center}
+.steps{padding-inline-start:20px;line-height:1.9}
+.steps li{margin-bottom:6px}
+.steps code,.code-line{background:var(--chip,rgba(127,127,127,.12));padding:1px 6px;border-radius:6px;direction:ltr;unicode-bidi:isolate}
+.code-line{display:block;padding:8px;word-break:break-all;margin:6px 0;font-size:13px}
+.method{border:1px solid var(--line,rgba(127,127,127,.25));border-radius:14px;padding:12px;margin:10px 0}
+.method.rec{border-color:var(--accent,#0f8b8d)}
+.method h4{margin:0 0 6px}
+.method h4 .badge{white-space:nowrap;display:inline-block;margin-inline-start:6px;vertical-align:middle}
