@@ -158,19 +158,28 @@ export function extractDate(t, refDate = new Date()) {
       return { date: pool[0], ambiguous: true, alternatives: uniq };
     }
   }
-  // 13-12 بدون سنة (يوم-شهر كما في رسائل البنوك السعودية) بجوار الوقت أو بعد كلمة تاريخ:
-  // السنة = سنة تاريخ الاستلام، وإن صار التاريخ في المستقبل فهي السنة السابقة
+  // تاريخ بدون سنة بجوار الوقت أو بعد كلمة تاريخ، مثل "12-15 14:38" (SIB يكتب شهر-يوم) أو "15-12" (يوم-شهر).
+  // نجرب القراءتين؛ السنة = سنة تاريخ الاستلام (أو السابقة إن صار التاريخ في المستقبل)، ونختار الأقرب لتاريخ اليوم.
   m = t.match(/(?<![\d/.:-])(\d{1,2})[-/](\d{1,2})(?![\d/.:-])(?=\s+\d{1,2}:\d{2}|\s*$|\s*\n)/m)
     || t.match(/\d{1,2}:\d{2}(?::\d{2})?\s+(\d{1,2})[-/](\d{1,2})(?![\d/.:-])/)
     || t.match(/(?:بتاريخ|تاريخ|في|on|date)\s*[:：]?\s*(\d{1,2})[-/](\d{1,2})(?![\d/.:-])/i);
   if (m) {
-    const dd = +m[1], mm = +m[2];
-    const y = refDate.getFullYear();
-    let d = validDate(y, mm, dd);
+    const a = +m[1], b = +m[2];
     const tomorrow = new Date(refDate);
     tomorrow.setDate(tomorrow.getDate() + 1);
-    if (d && d > ymd(tomorrow)) d = validDate(y - 1, mm, dd);
-    if (d) return { date: d, ambiguous: false, noYear: true };
+    const resolve = (mm, dd) => {
+      const y = refDate.getFullYear();
+      let d = validDate(y, mm, dd);
+      if (d && d > ymd(tomorrow)) d = validDate(y - 1, mm, dd);
+      return d;
+    };
+    const cands = [...new Set([resolve(b, a), resolve(a, b)].filter(Boolean))];
+    if (cands.length) {
+      const age = (d) => Math.abs(new Date(ref) - new Date(d)) / 864e5;
+      cands.sort((x, y) => age(x) - age(y));
+      const ambiguous = cands.length === 2 && age(cands[1]) <= 45;
+      return { date: cands[0], ambiguous, alternatives: ambiguous ? cands : undefined, noYear: true };
+    }
   }
   return null;
 }

@@ -298,3 +298,18 @@ test('تحويل بين حسابين بأرقام مقنّعة', () => {
   assert.equal(r.draft.accountId, 'a1');
   assert.equal(r.draft.toAccountId, 'a2');
 });
+
+test('رسالة SIB الفعلية: العملة قبل المبلغ وتاريخ شهر-يوم', () => {
+  const ref = new Date('2026-12-15T15:00:00');
+  const f = extractFields('شراء POS\nبSAR 29.25\nمنALNEBRAS \nمدى ابل X0504 \nب12-15 14:38', ref);
+  assert.equal(f.amount, 2925);
+  assert.equal(f.currency, 'SAR');
+  assert.equal(f.merchantRaw, 'ALNEBRAS');
+  assert.equal(f.cardLast4, '0504');
+  assert.equal(f.applePay, true);
+  assert.equal(f.date, '2026-12-15');
+  assert.equal(f.dateAmbiguous, false);
+  assert.equal(f.time, '14:38');
+  // 12-05 تعني 5 ديسمبر (الأقرب) وليس 12 مايو
+  assert.equal(extractFields('شراء POS\nبSAR 5\nمنSaif Bin\nمدى ابل X0504\nب12-05 11:09', ref).date, '2026-12-05');
+});
