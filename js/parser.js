@@ -403,7 +403,12 @@ export function matchCard(cards, last4) {
 
 export function matchAccountByNumber(accounts, last4) {
   if (!last4) return null;
-  return accounts.find((a) => a.number && String(toLatinDigits(a.number)).replace(/\D/g, '').endsWith(last4)) || null;
+  const byNumber = accounts.find((a) => a.number && String(toLatinDigits(a.number)).replace(/\D/g, '').endsWith(last4));
+  if (byNumber) return byNumber;
+  // الرقم مكتوب داخل اسم الحساب، مثل "الحساب الجاري 2001"
+  const re = new RegExp(String.raw`(?<!\d)\d*` + last4 + String.raw`(?!\d)`);
+  const byName = accounts.filter((a) => re.test(toLatinDigits(a.name || '')));
+  return byName.length === 1 ? byName[0] : null;
 }
 
 /** يبني مسودة عملية من الحقول المستخرجة + سياق المستخدم */
@@ -412,6 +417,8 @@ export function buildDraft(f, ctx) {
   const card = matchCard(cards, f.cardLast4);
   let account = card ? accounts.find((a) => a.id === card.accountId) : null;
   if (!account) account = matchAccountByNumber(accounts, f.accountLast4);
+  // إيداع/راتب "إلى: XXX2001" بدون حساب مصدر: الحساب المستلم هو حسابك
+  if (!account && !f.accountLast4 && f.toAccountLast4 && ['deposit', 'salary', 'refund'].includes(f.kind)) account = matchAccountByNumber(accounts, f.toAccountLast4);
   const notes = [];
 
   let type = null;

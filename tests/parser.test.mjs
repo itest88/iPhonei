@@ -313,3 +313,12 @@ test('رسالة SIB الفعلية: العملة قبل المبلغ وتاري
   // 12-05 تعني 5 ديسمبر (الأقرب) وليس 12 مايو
   assert.equal(extractFields('شراء POS\nبSAR 5\nمنSaif Bin\nمدى ابل X0504\nب12-05 11:09', ref).date, '2026-12-05');
 });
+
+test('رقم الحساب داخل اسم الحساب يكفي للربط', () => {
+  const ref = new Date('2026-12-15T15:00:00');
+  const accounts = [{ id: 'inv', name: 'الاستثمار - الحساب الجاري 2001', currency: 'SAR' }, { id: 'x', name: 'برق', currency: 'SAR' }];
+  const seed = buildSeed();
+  const [r] = parseMessages('إيداع\nمبلغ: SAR 100\nالى: XXX2001\n18:19 12-11', { ...seed, accounts, cards: [], uncatExp: UNCAT_EXP, uncatInc: UNCAT_INC }, ref);
+  assert.equal(r.draft.type, 'income');
+  assert.equal(r.draft.accountId, 'inv');
+});
