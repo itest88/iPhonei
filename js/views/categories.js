@@ -4,7 +4,8 @@ import { db } from '../db.js';
 import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
 import { catById, catPath, childrenOf, descendants } from '../ledger.js';
 import { h, normalize, uid } from '../util.js';
-import { $, categoryOptions, confirmBox, modal, toast } from '../ui.js';
+import { $, categoryOptions, compressImage, confirmBox, modal, toast } from '../ui.js';
+import { brandDomain, cleanDomain, merchantBadge } from '../brands.js';
 
 let kind = 'expense';
 const open = new Set();
@@ -21,7 +22,7 @@ export function render(el) {
   const merchList = (catId) => {
     const ms = S.merchants.filter((m) => m.categoryId === catId).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     return ms.length
-      ? `<div class="merch-list">${ms.map((m) => `<button class="merch" data-merch="${m.id}">${h(m.name)}${m.aliases?.length ? `<small>${h(m.aliases.slice(0, 3).join('، '))}${m.aliases.length > 3 ? '…' : ''}</small>` : ''}${merchCount.get(m.id) ? `<i>${merchCount.get(m.id)}</i>` : ''}</button>`).join('')}</div>`
+      ? `<div class="merch-list">${ms.map((m) => `<button class="merch" data-merch="${m.id}">${merchantBadge(m, { cls: 'mini-ic' })}${h(m.name)}${m.aliases?.length ? `<small>${h(m.aliases.slice(0, 3).join('، '))}${m.aliases.length > 3 ? '…' : ''}</small>` : ''}${merchCount.get(m.id) ? `<i>${merchCount.get(m.id)}</i>` : ''}</button>`).join('')}</div>`
       : '';
   };
   const node = (c, depth = 0) => {
@@ -233,14 +234,46 @@ export function render(el) {
         <label>أسماء بديلة كما تظهر في رسائل البنك (افصل بفاصلة)
           <textarea name="aliases" rows="2" placeholder="LULU, Lulu Hypermarket">${h((mer.aliases || []).join(', '))}</textarea></label>
         <p class="hint">يتعلم التطبيق الأسماء البديلة تلقائياً عند تصنيفك لرسائل البنك.</p>
+        <fieldset class="logo-box"><legend>الشعار</legend>
+          <div class="logo-row"><span data-prev></span>
+            <div class="logo-btns">
+              <label class="btn sm">📷 رفع صورة الشعار<input type="file" name="logoFile" accept="image/*" hidden></label>
+              <button type="button" class="btn sm ghost" data-rmlogo ${mer.logo ? '' : 'hidden'}>إزالة الصورة</button>
+            </div>
+          </div>
+          <div class="row2">
+            <label>إيموجي<input name="icon" maxlength="4" value="${h(mer.icon || '')}" placeholder="⛽"></label>
+            <label>موقع المحل (للشعار التلقائي)<input name="domain" dir="ltr" value="${h(mer.domain || '')}" placeholder="${h(brandDomain({ ...mer, domain: '' }) || 'example.com')}"></label>
+          </div>
+          ${S.settings.autoLogos ? '' : '<p class="hint">الشعارات التلقائية متوقفة. فعّلها من الإعدادات ← المظهر.</p>'}
+        </fieldset>
         ${!isNew ? `<p class="hint">${S.transactions.filter((t) => t.merchantId === mer.id).length} عملية مرتبطة · <a href="#/tx?merchant=${mer.id}" data-close>عرض العمليات</a></p>` : ''}
         <div class="row-end">${isNew ? '' : '<button type="button" class="btn danger ghost" data-del>حذف</button>'}<button class="btn primary">حفظ</button></div>
       </form>`);
     const f = m.el.querySelector('form');
+    let logo = mer.logo || '';
+    const visual = () => ({ ...mer, name: f.name.value.trim() || mer.name, aliases: f.aliases.value.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean),
+      icon: f.icon.value.trim(), domain: cleanDomain(f.domain.value), logo, categoryId: f.categoryId.value });
+    const prev = () => (m.el.querySelector('[data-prev]').innerHTML = merchantBadge(visual(), { cls: 'big-ic' }));
+    ['name', 'aliases', 'icon', 'domain', 'categoryId'].forEach((n) => f[n].addEventListener('change', prev));
+    f.icon.addEventListener('input', prev);
+    f.logoFile.onchange = async () => {
+      const file = f.logoFile.files[0];
+      if (!file) return;
+      try {
+        logo = await compressImage(file, 128, 0.85);
+        m.el.querySelector('[data-rmlogo]').hidden = false;
+        prev();
+      } catch (err) { toast(err.message, 'error'); }
+    };
+    m.el.querySelector('[data-rmlogo]').onclick = (e) => { logo = ''; e.target.hidden = true; prev(); };
+    prev();
     f.onsubmit = async (e) => {
       e.preventDefault();
       const name = f.name.value.trim();
       if (!name) return;
+      const look = { icon: f.icon.value.trim(), domain: cleanDomain(f.domain.value), logo };
+      Object.assign(mer, look);
       const aliases = f.aliases.value.split(/[,،\n]/).map((s) => s.trim()).filter(Boolean);
       const newCat = f.categoryId.value;
       if (!isNew && newCat !== mer.categoryId) {

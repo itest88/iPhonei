@@ -1,7 +1,8 @@
 // إضافة عملية: يدوياً أو بلصق الرسائل البنكية (مع المراجعة قبل الحفظ).
 import { S, accCurrency, findMerchantByName, isDuplicateFingerprint, saveTx, setSetting, similarTx } from '../state.js';
 import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
-import { accountBalance, catPathText } from '../ledger.js';
+import { accountBalance, catById, catPathText } from '../ledger.js';
+import { merchantBadge } from '../brands.js';
 import { KIND_LABELS, buildDraft, fieldReport, parseMessages } from '../parser.js';
 import { aiExtract } from '../ai.js';
 import { db } from '../db.js';
@@ -257,7 +258,9 @@ export function renderSms(el, params = {}) {
         const cat = tx.type === 'transfer' ? '' : catPathText(S, tx.categoryId);
         const uncatd = tx.categoryId === UNCAT_EXP || tx.categoryId === UNCAT_INC;
         const noAcc = !tx.accountId;
-        sum.innerHTML = `<span class="s-main"><b>${h(name)}</b><small class="${uncatd ? 'warn' : ''}">${h(cat)}${tx.date ? ' · ' + fmtDate(tx.date) : ''}${tx.time ? ' ' + fmtTime(tx.time) : ''}</small>${noAcc ? '<small class="warn">⚠ اختر الحساب</small>' : ''}</span>
+        const mm = findMerchantByName(form.form.merchant.value.trim());
+        const cc = catById(S, tx.categoryId);
+        sum.innerHTML = `${tx.type === 'transfer' ? '<span class="tx-ic">⇄</span>' : merchantBadge(mm, { fallback: cc?.icon || '•', color: cc?.color || 'var(--muted)' })}<span class="s-main"><b>${h(name)}</b><small class="${uncatd ? 'warn' : ''}">${h(cat)}${tx.date ? ' · ' + fmtDate(tx.date) : ''}${tx.time ? ' ' + fmtTime(tx.time) : ''}</small>${noAcc ? '<small class="warn">⚠ اختر الحساب</small>' : ''}</span>
           <b class="${tx.type === 'income' ? 'pos' : tx.type === 'expense' ? 'neg' : ''}">${fmtMoney(tx.amount || 0, (tx.accountId && accCurrency(tx.accountId)) || f.currency || 'SAR')}</b><span class="s-edit">✎</span>`;
       };
       if (sum) {

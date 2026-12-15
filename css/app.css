@@ -417,3 +417,14 @@ ul.help li, ol.help li { margin-bottom: 4px; }
 .bulk-bar #saveAll{flex:1 1 100%}
 @media(min-width:600px){.bulk-bar #saveAll{flex:0 0 auto}}
 .bulk-acc.check{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+
+/* شعارات المحلات */
+.m-ic{position:relative;overflow:hidden}
+.m-ic .m-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:3px;box-sizing:border-box;border-radius:inherit}
+.mini-ic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;font-size:13px;margin-inline-end:6px;vertical-align:middle;background:color-mix(in srgb,var(--c) 16%,transparent)}
+.big-ic{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:16px;font-size:28px;background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid var(--line)}
+.logo-box{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0}
+.logo-box legend{padding:0 6px;color:var(--muted);font-size:13px}
+.logo-row{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.logo-btns{display:flex;gap:8px;flex-wrap:wrap}
+.row2{display:grid;grid-template-columns:90px 1fr;gap:8px}

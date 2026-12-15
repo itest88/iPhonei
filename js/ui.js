@@ -1,5 +1,6 @@
 // مكونات الواجهة المشتركة: النوافذ، التنبيهات، القوائم، ونموذج العملية.
 import { S, accCurrency, activeAccounts, base, findMerchantByName, uncat } from './state.js';
+import { merchantBadge } from './brands.js';
 import { METHODS, TX_TYPES, catById, catPath, childrenOf, descendants, rootOf } from './ledger.js';
 import { CURRENCIES, fmtMoney, h, minorToInput, nowTime, parseMoney, today, fmtDate, fmtTime } from './util.js';
 
@@ -124,7 +125,9 @@ export function txRow(t) {
   const sign = t.type === 'expense' ? -1 : t.type === 'income' ? 1 : 0;
   const cur = accCurrency(t.accountId);
   return `<a class="tx" href="#/tx/${t.id}">
-    <span class="tx-ic" style="--c:${color}">${h(icon)}</span>
+    ${t.type !== 'transfer' && t.merchantId && S.merchMap.get(t.merchantId)
+      ? merchantBadge(S.merchMap.get(t.merchantId), { fallback: icon, color })
+      : `<span class="tx-ic" style="--c:${color}">${h(icon)}</span>`}
     <span class="tx-main"><b>${h(txTitle(t))}</b><small>${h(path)}${h(acc)}${t.time ? ' · ' + fmtTime(t.time) : ''}</small></span>
     <span class="tx-amt ${TX_TYPES[t.type].cls}">${sign ? fmtMoney(t.amount * sign, cur, { sign: true }) : fmtMoney(t.amount, cur)}
     ${t.source === 'sms' || t.source === 'ai' ? '<i class="tag-sms" title="من رسالة بنكية">✉︎</i>' : ''}${t.hasReceipt ? '<i title="فاتورة مرفقة">📎</i>' : ''}</span></a>`;
