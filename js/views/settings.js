@@ -6,7 +6,7 @@ import { $, confirmBox, modal, toast } from '../ui.js';
 import { applyTheme } from '../theme.js';
 import { INBOX_MARK as INBOX } from './add.js';
 
-export const APP_VERSION = '1.1.2';
+export const APP_VERSION = '1.1.3';
 
 export function render(el) {
   const st = S.settings;

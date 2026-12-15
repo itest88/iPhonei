@@ -307,7 +307,7 @@ export function extractFields(text, refDate = new Date()) {
   merchantRaw = labeledValue(t, 'لدى|عند|التاجر|المتجر|اسم التاجر|merchant|at|في متجر|من متجر');
   if (!merchantRaw && (kind === 'purchase' || kind === 'refund' || kind === null)) merchantRaw = labeledValue(t, 'من|from');
   if (merchantRaw && /^(?:\*|x+\d|x{2,}|حساب|account)/i.test(merchantRaw)) merchantRaw = null;
-  if (counterparty && /^(?:\*|x+\d|x{2,}|•)/i.test(counterparty)) counterparty = null;
+  if (counterparty && /^(?:(?:بطاقة|بطاقه|البطاقة|card)\s*)?(?:\*|x+\d|x{2,}|•)/i.test(counterparty)) counterparty = null;
 
   const location = labeledValue(t, 'الموقع|المدينة|المكان|location|city');
   const accountLast4 = extractAccountLast4(t) || ft.from;
@@ -485,7 +485,10 @@ export function buildDraft(f, ctx) {
       if (credit) {
         // الرسالة صادرة بخصوص البطاقة الائتمانية نفسها: الوجهة هي حساب البطاقة
         toAccountId = credit.id;
-        account = null;
+        // المصدر هو "من حساب *1205" إن وُجد
+        const src = matchAccountByNumber(accounts.filter((a) => a.id !== credit.id), f.accountLast4);
+        account = src || null;
+        if (!src && f.accountLast4) notes.push(`الحساب المنتهي بـ ${f.accountLast4} (الذي تم السداد منه) غير معرّف. اكتب ${f.accountLast4} في خانة «رقم أو وصف» للحساب، أو في اسمه، ليُعرف تلقائياً.`);
       } else {
         const creditAccs = accounts.filter((a) => a.type === 'credit' && !a.archived);
         if (creditAccs.length === 1) toAccountId = creditAccs[0].id;

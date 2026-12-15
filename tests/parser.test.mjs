@@ -322,3 +322,21 @@ test('رقم الحساب داخل اسم الحساب يكفي للربط', () 
   assert.equal(r.draft.type, 'income');
   assert.equal(r.draft.accountId, 'inv');
 });
+
+test('سداد بطاقة ائتمانية من حساب *1205 إلى بطاقة **4084', () => {
+  const ref = new Date('2026-12-15T15:00:00');
+  const msg = 'سداد بطاقة ائتمانية\nمن حساب *1205\nالى بطاقة **4084\nمبلغ SAR 33.01\nفي 05/12/26 17:01\nالصرف المتبقي SAR 2662.50';
+  const accounts = [
+    { id: 'ahli', name: 'الأهلي - الحساب الجاري', number: '1205', type: 'bank', currency: 'SAR' },
+    { id: 'cc', name: 'بطاقة الأهلي الائتمانية', type: 'credit', currency: 'SAR' },
+  ];
+  const cards = [{ id: 'c1', last4: '4084', type: 'credit', accountId: 'cc' }];
+  const [r] = parseMessages(msg, { ...buildSeed(), accounts, cards, uncatExp: UNCAT_EXP, uncatInc: UNCAT_INC }, ref);
+  assert.equal(r.fields.kind, 'card_payment');
+  assert.equal(r.fields.availableAfter, 266250);
+  assert.equal(r.draft.type, 'transfer');
+  assert.equal(r.draft.amount, 3301);
+  assert.equal(r.draft.accountId, 'ahli');
+  assert.equal(r.draft.toAccountId, 'cc');
+  assert.equal(r.draft.date, '2026-12-05');
+});
