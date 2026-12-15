@@ -263,3 +263,38 @@ test('عند تشابه الاسم يُفضَّل المحل الذي تعلّم
   assert.equal(matchMerchant(ms, 'Jarir').id, 'b');
   assert.equal(matchMerchant(ms, 'JARIR RIYADH').id, 'b');
 });
+
+test('رسائل SIB: تاريخ بدون سنة و"مدى ابل" ورقم مقنّع بحرف X', () => {
+  const ref = new Date('2026-12-15T13:17:00');
+  const f = extractFields('شراء POS\nب14 SAR\nمنSHAMS AL\nمدى ابل X0504\nب13-12 14:18', ref);
+  assert.equal(f.kind, 'purchase');
+  assert.equal(f.amount, 1400);
+  assert.equal(f.merchantRaw, 'SHAMS AL');
+  assert.equal(f.cardLast4, '0504');
+  assert.equal(f.applePay, true);
+  assert.equal(f.date, '2026-12-13');
+  assert.equal(f.time, '14:18');
+  // تاريخ مستقبلي بدون سنة يعني السنة الماضية
+  assert.equal(extractFields('شراء POS\nب5 SAR\nمنX\nمدى ابل X0504\nب20-12 11:09', ref).date, '2025-12-20');
+});
+
+test('تحويل بين حسابين بأرقام مقنّعة', () => {
+  const ref = new Date('2026-12-15T13:17:00');
+  const msg = 'حوالة\nمن: XXX2001\nمبلغ: SAR 1\nالى: XXX2003\n13:59 12-12';
+  const f = extractFields(msg, ref);
+  assert.equal(f.kind, 'transfer_out');
+  assert.equal(f.amount, 100);
+  assert.equal(f.accountLast4, '2001');
+  assert.equal(f.toAccountLast4, '2003');
+  assert.equal(f.cardLast4, null);
+  assert.equal(f.date, '2026-12-12');
+  const seed = buildSeed();
+  const accounts = [
+    { id: 'a1', name: 'SIB', number: '1234562001', currency: 'SAR' },
+    { id: 'a2', name: 'الراجحي', number: '9992003', currency: 'SAR' },
+  ];
+  const [r] = parseMessages(msg, { ...seed, accounts, cards: [], uncatExp: UNCAT_EXP, uncatInc: UNCAT_INC }, ref);
+  assert.equal(r.draft.type, 'transfer');
+  assert.equal(r.draft.accountId, 'a1');
+  assert.equal(r.draft.toAccountId, 'a2');
+});

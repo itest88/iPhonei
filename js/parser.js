@@ -158,7 +158,20 @@ export function extractDate(t, refDate = new Date()) {
       return { date: pool[0], ambiguous: true, alternatives: uniq };
     }
   }
-  // 10/12 بدون سنة -> لا نخمّن السنة
+  // 13-12 بدون سنة (يوم-شهر كما في رسائل البنوك السعودية) بجوار الوقت أو بعد كلمة تاريخ:
+  // السنة = سنة تاريخ الاستلام، وإن صار التاريخ في المستقبل فهي السنة السابقة
+  m = t.match(/(?<![\d/.:-])(\d{1,2})[-/](\d{1,2})(?![\d/.:-])(?=\s+\d{1,2}:\d{2}|\s*$|\s*\n)/m)
+    || t.match(/\d{1,2}:\d{2}(?::\d{2})?\s+(\d{1,2})[-/](\d{1,2})(?![\d/.:-])/)
+    || t.match(/(?:بتاريخ|تاريخ|في|on|date)\s*[:：]?\s*(\d{1,2})[-/](\d{1,2})(?![\d/.:-])/i);
+  if (m) {
+    const dd = +m[1], mm = +m[2];
+    const y = refDate.getFullYear();
+    let d = validDate(y, mm, dd);
+    const tomorrow = new Date(refDate);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    if (d && d > ymd(tomorrow)) d = validDate(y - 1, mm, dd);
+    if (d) return { date: d, ambiguous: false, noYear: true };
+  }
   return null;
 }
 
@@ -194,14 +207,24 @@ function labeledValue(t, labels) {
   return m ? cleanName(m[1]) : null;
 }
 
+// "من: XXX2001" و "الى: XXX2003" في رسائل التحويل بين الحسابات
+const MASK = String.raw`(?:\*+|[xX]+|•+|#)`;
+function extractFromTo(t) {
+  const from = t.match(new RegExp(String.raw`(?<![\p{L}])(?:من|from)\s*(?:حساب|الحساب|account)?\s*[:：]?\s*` + MASK + String.raw`\s*(\d{3,4})(?!\d)`, 'iu'));
+  const to = t.match(new RegExp(String.raw`(?<![\p{L}])(?:إلى|الى|الي|to)\s*(?:حساب|الحساب|account)?\s*[:：]?\s*` + MASK + String.raw`\s*(\d{3,4})(?!\d)`, 'iu'));
+  return { from: from?.[1] || null, to: to?.[1] || null };
+}
+
 function extractCard(t) {
   let last4 = null;
   // رقم مقنّع: نتجاهله إذا سبقته كلمة "حساب" (فهو رقم حساب وليس بطاقة)
-  const masked = /(?:\*{1,}|x{2,}|•{2,}|#)\s*(\d{4})\b/gi;
+  const masked = /(?:\*{1,}|(?<![a-z])x+|•{2,}|#)\s*(\d{4})\b/gi;
   let m;
   while ((m = masked.exec(t))) {
     const before = t.slice(Math.max(0, m.index - 18), m.index);
     if (/(حساب|الحساب|account|a\/c|acc)[^\n]*$/i.test(before) && !/(بطاقة|بطاقه|card)[^\n]*$/i.test(before)) continue;
+    // رقم بعد "من:" أو "إلى:" في سطر بلا كلمة بطاقة = رقم حساب
+    if (/(?:^|[^\p{L}])(?:من|إلى|الى|الي|from|to)\s*[:：]?\s*$/iu.test(before) && !/(بطاقة|بطاقه|card|مدى|mada)[^\n]*$/i.test(before)) continue;
     last4 = m[1];
     break;
   }
@@ -216,7 +239,7 @@ function extractCard(t) {
   let network = null;
   if (/visa|فيزا/i.test(t)) network = 'Visa';
   else if (/master\s*card|ماستر/i.test(t)) network = 'Mastercard';
-  const applePay = /apple\s*pay|[اأآ]بل\s*باي|(?:مدى|مدي|mada|فيزا|visa|ماستر|master\w*|[اإأ]ئتمانية)\s*[-–_/]\s*(?:[اأآ]بل|apple)/i.test(t);
+  const applePay = /apple\s*pay|[اأآ]بل\s*باي|(?:مدى|مدي|mada|فيزا|visa|ماستر|master\w*|[اإأ]ئتمانية)\s*[-–_/]?\s*(?:[اأآ]بل|apple)(?![\p{L}])/iu.test(t);
   return { last4, cardType, network, applePay };
 }
 
@@ -259,7 +282,10 @@ export function extractFields(text, refDate = new Date()) {
   const dt = extractDate(t, refDate);
   const time = extractTime(t);
   const card = extractCard(t);
-  const kind = detectKind(t);
+  const ft = extractFromTo(t);
+  let kind = detectKind(t);
+  // رسالة فيها حساب مصدر وحساب مستفيد بدون كلمة نوع = تحويل
+  if (!kind && ft.from && ft.to) kind = 'transfer_out';
 
   // الجهة: للمشتريات "لدى/من/عند/at"، للتحويل الصادر "إلى/لـ/to"، للوارد "من/from"
   let merchantRaw = null;
@@ -271,10 +297,11 @@ export function extractFields(text, refDate = new Date()) {
   }
   merchantRaw = labeledValue(t, 'لدى|عند|التاجر|المتجر|اسم التاجر|merchant|at|في متجر|من متجر');
   if (!merchantRaw && (kind === 'purchase' || kind === 'refund' || kind === null)) merchantRaw = labeledValue(t, 'من|from');
-  if (merchantRaw && /^(?:\*|x{2,}|حساب|account)/i.test(merchantRaw)) merchantRaw = null;
+  if (merchantRaw && /^(?:\*|x+\d|x{2,}|حساب|account)/i.test(merchantRaw)) merchantRaw = null;
+  if (counterparty && /^(?:\*|x+\d|x{2,}|•)/i.test(counterparty)) counterparty = null;
 
   const location = labeledValue(t, 'الموقع|المدينة|المكان|location|city');
-  const accountLast4 = extractAccountLast4(t);
+  const accountLast4 = extractAccountLast4(t) || ft.from;
 
   const f = {
     kind,
@@ -292,6 +319,7 @@ export function extractFields(text, refDate = new Date()) {
     network: card.network,
     applePay: card.applePay,
     accountLast4,
+    toAccountLast4: ft.to,
     balanceAfter: bal?.value ?? null,
     balanceCurrency: bal?.currency ?? null,
     availableAfter: avail?.value ?? null,
@@ -413,7 +441,9 @@ export function buildDraft(f, ctx) {
     case 'deposit': {
       type = 'income';
       // إن كان المرسل أحد حساباتك فهو تحويل داخلي
-      const own = f.counterparty && accounts.find((a) => normalize(a.name) === normalize(f.counterparty));
+      const fromOwn = f.toAccountLast4 ? matchAccountByNumber(accounts, f.accountLast4) : null;
+      const own = fromOwn || (f.counterparty && accounts.find((a) => normalize(a.name) === normalize(f.counterparty)));
+      if (fromOwn && f.toAccountLast4) account = matchAccountByNumber(accounts, f.toAccountLast4) || account;
       if (own && account && own.id !== account.id) {
         type = 'transfer';
         toAccountId = account.id;
@@ -449,10 +479,16 @@ export function buildDraft(f, ctx) {
       break;
     }
     case 'transfer_out': {
-      const own = f.counterparty && accounts.find((a) => normalize(a.name) === normalize(f.counterparty));
+      const own = matchAccountByNumber(accounts, f.toAccountLast4)
+        || (f.counterparty && accounts.find((a) => normalize(a.name) === normalize(f.counterparty)));
       if (own) {
         type = 'transfer';
         toAccountId = own.id;
+        if (own.id === account?.id) account = null;
+      } else if (f.toAccountLast4 && !f.counterparty) {
+        // تحويل إلى رقم حساب غير معروف: غالباً بين حساباتك — نتركه تحويلاً ليختار المستخدم الحساب
+        type = 'transfer';
+        notes.push(`الحساب المستلم المنتهي بـ ${f.toAccountLast4} غير معرّف. أضف رقمه في إعدادات الحساب ليُعرف تلقائياً، أو غيّر النوع إلى مصروف إن كان لشخص آخر.`);
       } else {
         type = 'expense';
         merchant = matchMerchant(merchants, f.counterparty);
@@ -471,6 +507,7 @@ export function buildDraft(f, ctx) {
     notes.push(`العملية بعملة ${f.currency} والحساب بعملة ${account.currency}. تأكد من المبلغ المخصوم بعملة الحساب.`);
   }
   if (f.dateAmbiguous) notes.push('صيغة التاريخ في الرسالة تحتمل أكثر من قراءة — تأكد من التاريخ.');
+  if (f.accountLast4 && !account && !card && type) notes.push(`الحساب المنتهي بـ ${f.accountLast4} غير معرّف. أضف رقم الحساب في "الحسابات" ليُربط تلقائياً.`);
   if (f.cardLast4 && !card) notes.push(`البطاقة المنتهية بـ ${f.cardLast4} غير معرّفة. أضفها في "الحسابات والبطاقات" ليتم ربطها تلقائياً.`);
 
   return {
