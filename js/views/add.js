@@ -1,11 +1,11 @@
 // إضافة عملية: يدوياً أو بلصق الرسائل البنكية (مع المراجعة قبل الحفظ).
-import { S, accCurrency, isDuplicateFingerprint, saveTx, setSetting, similarTx } from '../state.js';
+import { S, accCurrency, findMerchantByName, isDuplicateFingerprint, saveTx, setSetting, similarTx } from '../state.js';
 import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
-import { accountBalance } from '../ledger.js';
+import { accountBalance, catPathText } from '../ledger.js';
 import { KIND_LABELS, buildDraft, fieldReport, parseMessages } from '../parser.js';
 import { aiExtract } from '../ai.js';
-import { fmtDate, fmtMoney, fmtTime, h } from '../util.js';
-import { $, TxForm, confirmBox, toast } from '../ui.js';
+import { fmtDate, fmtMoney, fmtTime, h, normalize } from '../util.js';
+import { $, TxForm, accountOptions, confirmBox, toast } from '../ui.js';
 
 const tabs = (active) => `<div class="tabs">
   <a href="#/add" class="${active === 'manual' ? 'on' : ''}">✍️ إدخال يدوي</a>
@@ -178,6 +178,8 @@ export function renderSms(el, params = {}) {
     box.innerHTML = '';
     const seen = new Set();
     const items = [];
+    // عند استيراد عدة رسائل: عرض مختصر (سطر لكل عملية) مع إمكانية فتح أي واحدة للتعديل
+    const compact = results.length >= 3;
     results.forEach((r, i) => {
       const dupSaved = isDuplicateFingerprint(r.fingerprint);
       const dupBatch = seen.has(r.fingerprint);
@@ -194,6 +196,8 @@ export function renderSms(el, params = {}) {
             : `<span class="badge err">لم يتم التعرف على المبلغ</span>`;
       card.innerHTML = `
         <div class="sms-head"><b>رسالة ${i + 1}</b>${status}${r.ai ? '<span class="badge">✨ AI</span>' : ''}</div>
+        ${compact ? '<button type="button" class="sms-sum" data-toggle></button>' : ''}
+        <div class="sms-body" ${compact ? 'hidden' : ''}>
         <details class="more"><summary>نص الرسالة</summary><pre class="sms-raw">${h(r.raw)}</pre></details>
         <div class="extracted">
           ${f.amount != null ? `<span>💰 ${fmtMoney(f.amount, f.currency || 'SAR')}${f.currency ? '' : ' <i>(العملة غير مذكورة)</i>'}</span>` : ''}
@@ -216,6 +220,7 @@ export function renderSms(el, params = {}) {
           ${dupSaved ? `<a class="btn ghost sm" href="#/tx/${dupSaved.id}">عرض العملية المسجلة</a><button class="btn ghost sm" data-force>تسجيل رغم التكرار</button>` : ''}
           <button class="btn ghost" data-skip>تجاهل</button>
           <button class="btn primary" data-save ${dupSaved || dupBatch ? 'hidden' : ''}>حفظ العملية</button>
+        </div>
         </div>`;
       box.appendChild(card);
       const d = r.draft;
@@ -241,6 +246,29 @@ export function renderSms(el, params = {}) {
       const form = new TxForm(card.querySelector('.sms-form'), draft, { sms: true });
       const item = { card, form, r, saved: false, dup: !!(dupSaved || dupBatch) };
       items.push(item);
+
+      // سطر الملخص في العرض المختصر
+      const sum = card.querySelector('.sms-sum');
+      item.updateSum = () => {
+        if (!sum) return;
+        const { tx } = form.value();
+        const name = form.form.merchant.value.trim() || (tx.type === 'transfer' ? 'تحويل بين الحسابات' : '—');
+        const cat = tx.type === 'transfer' ? '' : catPathText(S, tx.categoryId);
+        const uncatd = tx.categoryId === UNCAT_EXP || tx.categoryId === UNCAT_INC;
+        const noAcc = !tx.accountId;
+        sum.innerHTML = `<span class="s-main"><b>${h(name)}</b><small class="${uncatd ? 'warn' : ''}">${h(cat)}${tx.date ? ' · ' + fmtDate(tx.date) : ''}${tx.time ? ' ' + fmtTime(tx.time) : ''}</small>${noAcc ? '<small class="warn">⚠ اختر الحساب</small>' : ''}</span>
+          <b class="${tx.type === 'income' ? 'pos' : tx.type === 'expense' ? 'neg' : ''}">${fmtMoney(tx.amount || 0, (tx.accountId && accCurrency(tx.accountId)) || f.currency || 'SAR')}</b><span class="s-edit">✎</span>`;
+      };
+      if (sum) {
+        sum.onclick = () => {
+          const body = card.querySelector('.sms-body');
+          body.hidden = !body.hidden;
+          card.classList.toggle('open', !body.hidden);
+        };
+        form.form.addEventListener('change', item.updateSum);
+        form.form.addEventListener('input', item.updateSum);
+        item.updateSum();
+      }
 
       // مطابقة الرصيد مع رصيد البنك
       const balBox = card.querySelector('.bal-check');
@@ -293,18 +321,42 @@ export function renderSms(el, params = {}) {
       card.querySelector('[data-save]').onclick = () => saveItem(item);
     });
     const updateBulk = () => {
-      const pending = items.filter((x) => !x.saved && !x.dup);
-      $('#bulk', el).innerHTML = pending.length > 1
-        ? `<div class="card bulk-bar"><span>${pending.length} عمليات جاهزة للمراجعة</span><button class="btn primary" id="saveAll">حفظ الكل بعد المراجعة</button></div>`
-        : '';
-      const b = $('#saveAll', el);
-      if (b) b.onclick = async () => {
-        if (!(await confirmBox(`هل راجعت بيانات ${pending.length} عمليات وتريد حفظها؟`, { ok: 'حفظ الكل' }))) return;
-        for (const it of pending) await saveItem(it, true);
+      const pending = items.filter((x) => !x.saved && !x.dup && x.card.isConnected);
+      const box2 = $('#bulk', el);
+      if (pending.length < 2) return (box2.innerHTML = '');
+      const vals = pending.map((x) => x.form.value().tx);
+      const noAcc = vals.filter((t) => !t.accountId).length;
+      const uncatd = vals.filter((t) => t.type !== 'transfer' && (t.categoryId === UNCAT_EXP || t.categoryId === UNCAT_INC)).length;
+      const total = vals.filter((t) => t.type === 'expense').reduce((a, t) => a + (t.amount || 0), 0);
+      box2.innerHTML = `<div class="card bulk-bar">
+        <div class="bulk-info"><b>${pending.length} عمليات جاهزة</b><small>مصروفات ${fmtMoney(total, 'SAR')}${uncatd ? ` · <span class="warn">${uncatd} غير مصنفة</span>` : ''}</small></div>
+        ${noAcc ? `<label class="bulk-acc">${noAcc} بدون حساب، احفظها على:<select id="bulkAcc">${accountOptions(S.settings.lastSmsAccountId || '', { empty: 'اختر الحساب' })}</select></label>` : ''}
+        <button class="btn primary" id="saveAll">💾 حفظ الكل (${pending.length})</button>
+      </div>`;
+      $('#saveAll', el).onclick = async () => {
+        const accSel = $('#bulkAcc', el);
+        if (accSel && !accSel.value) return toast('اختر الحساب للعمليات التي بدون حساب', 'warn');
+        if (accSel) {
+          await setSetting('lastSmsAccountId', accSel.value);
+          for (const it of pending) {
+            if (!it.form.form.accountId.value) {
+              it.form.form.accountId.value = accSel.value;
+              it.form.form.accountId.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
+        }
+        let ok = 0;
+        for (const it of pending) {
+          await saveItem(it, true);
+          if (it.saved) ok++;
+        }
+        const fail = pending.length - ok;
+        toast(fail ? `تم حفظ ${ok} عملية، و ${fail} تحتاج مراجعتك (مفتوحة بالأسفل)` : `تم حفظ ${ok} عمليات ✓${uncatd ? ' — صنّف غير المصنفة لاحقاً من «التصنيفات»' : ''}`, fail ? 'warn' : 'ok', 5000);
         updateBulk();
       };
     };
     showResults.updateBulk = updateBulk;
+    showResults.items = items;
     updateBulk();
     if (!results.length) box.innerHTML = '<div class="empty">لم يتم العثور على رسائل.</div>';
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -326,7 +378,17 @@ export function renderSms(el, params = {}) {
       item.card.classList.add('done');
       item.card.innerHTML = `<div class="sms-head"><b>✓ تم الحفظ</b><a class="link" href="#/tx/${tx.id}">عرض</a></div>`;
       if (!quiet) toast('تم حفظ العملية ✓');
-      // إعادة اقتراح المحلات للرسائل المتبقية بعد التعلّم
+      // نشر التعلّم: الرسائل المتبقية من نفس المحل تأخذ الاسم والتصنيف مباشرة
+      const raw = normalize(item.r.fields.merchantRaw || '');
+      const learnedName = findMerchantByName(item.form.form.merchant.value.trim())?.name;
+      if (raw && learnedName) {
+        for (const other of showResults.items || []) {
+          if (other.saved || other === item || normalize(other.r.fields.merchantRaw || '') !== raw) continue;
+          other.form.form.merchant.value = learnedName;
+          other.form.onMerchantInput();
+          other.updateSum?.();
+        }
+      }
       showResults.updateBulk?.();
       const rest = el.querySelectorAll('.sms-card:not(.done)');
       if (!rest.length) {
@@ -335,6 +397,8 @@ export function renderSms(el, params = {}) {
       }
     } catch (e) {
       item.form.showError(e.message);
+      const body = item.card.querySelector('.sms-body');
+      if (body) { body.hidden = false; item.card.classList.add('open'); }
       if (!quiet) toast(e.message, 'error');
       else toast(`لم تُحفظ إحدى العمليات: ${e.message}`, 'error', 4000);
     }
