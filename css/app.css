@@ -416,3 +416,4 @@ ul.help li, ol.help li { margin-bottom: 4px; }
 .bulk-acc{width:100%;font-size:13px}
 .bulk-bar #saveAll{flex:1 1 100%}
 @media(min-width:600px){.bulk-bar #saveAll{flex:0 0 auto}}
+.bulk-acc.check{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}

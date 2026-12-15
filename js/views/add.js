@@ -4,7 +4,8 @@ import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
 import { accountBalance, catPathText } from '../ledger.js';
 import { KIND_LABELS, buildDraft, fieldReport, parseMessages } from '../parser.js';
 import { aiExtract } from '../ai.js';
-import { fmtDate, fmtMoney, fmtTime, h, normalize } from '../util.js';
+import { db } from '../db.js';
+import { fmtDate, fmtMoney, fmtTime, h, normalize, uid } from '../util.js';
 import { $, TxForm, accountOptions, confirmBox, toast } from '../ui.js';
 
 const tabs = (active) => `<div class="tabs">
@@ -327,10 +328,15 @@ export function renderSms(el, params = {}) {
       const vals = pending.map((x) => x.form.value().tx);
       const noAcc = vals.filter((t) => !t.accountId).length;
       const uncatd = vals.filter((t) => t.type !== 'transfer' && (t.categoryId === UNCAT_EXP || t.categoryId === UNCAT_INC)).length;
+      // بطاقات في الرسائل غير معرّفة بعد (سبب "بدون حساب" غالباً)
+      const newCards = [...new Set(pending.filter((x, i) => !vals[i].accountId).map((x) => x.r.fields.cardLast4).filter((l4) => l4 && !S.cards.some((c) => c.last4 === l4)))];
+      const banks = S.accounts.filter((a) => !a.archived && a.type === 'bank');
+      const defAcc = S.settings.lastSmsAccountId || (banks.length === 1 ? banks[0].id : '');
       const total = vals.filter((t) => t.type === 'expense').reduce((a, t) => a + (t.amount || 0), 0);
       box2.innerHTML = `<div class="card bulk-bar">
         <div class="bulk-info"><b>${pending.length} عمليات جاهزة</b><small>مصروفات ${fmtMoney(total, 'SAR')}${uncatd ? ` · <span class="warn">${uncatd} غير مصنفة</span>` : ''}</small></div>
-        ${noAcc ? `<label class="bulk-acc">${noAcc} بدون حساب، احفظها على:<select id="bulkAcc">${accountOptions(S.settings.lastSmsAccountId || '', { empty: 'اختر الحساب' })}</select></label>` : ''}
+        ${noAcc ? `<label class="bulk-acc">${noAcc} بدون حساب، احفظها على:<select id="bulkAcc">${accountOptions(defAcc, { empty: 'اختر الحساب' })}</select></label>
+          ${newCards.length ? `<label class="check bulk-acc"><input type="checkbox" id="linkCards" checked> اربط البطاقة ${newCards.map((x) => '•' + x).join(' و ')} بهذا الحساب، ليتعرف عليها تلقائياً في المرات القادمة</label>` : ''}` : ''}
         <button class="btn primary" id="saveAll">💾 حفظ الكل (${pending.length})</button>
       </div>`;
       $('#saveAll', el).onclick = async () => {
@@ -338,6 +344,26 @@ export function renderSms(el, params = {}) {
         if (accSel && !accSel.value) return toast('اختر الحساب للعمليات التي بدون حساب', 'warn');
         if (accSel) {
           await setSetting('lastSmsAccountId', accSel.value);
+          // إنشاء البطاقات الجديدة وربطها بالحساب المختار
+          const cardIds = {};
+          if ($('#linkCards', el)?.checked) {
+            for (const l4 of newCards) {
+              const sample = pending.find((x) => x.r.fields.cardLast4 === l4)?.r.fields || {};
+              const card = { id: uid(), name: `${sample.cardType === 'credit' ? 'ائتمانية' : 'مدى'} ${S.accounts.find((a) => a.id === accSel.value)?.name || ''}`.trim(),
+                type: sample.cardType || 'mada', last4: l4, accountId: accSel.value, applePay: !!sample.applePay, createdAt: Date.now() };
+              await db.put('cards', card);
+              S.cards.push(card);
+              cardIds[l4] = card;
+            }
+          }
+          for (const it of pending) {
+            const c = cardIds[it.r.fields.cardLast4];
+            if (c && !it.form.form.cardId.value) {
+              const sel = it.form.form.cardId;
+              if (![...sel.options].some((o) => o.value === c.id)) sel.add(new Option(`${c.name} •${c.last4}`, c.id));
+              sel.value = c.id;
+            }
+          }
           for (const it of pending) {
             if (!it.form.form.accountId.value) {
               it.form.form.accountId.value = accSel.value;
