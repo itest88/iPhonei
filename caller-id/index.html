@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>من المتصل؟</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06222e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="من المتصل">
+<meta name="claude:search" content="أداة شخصية للبحث عن اسم صاحب رقم هاتف في قاعدة بيانات خاصة. تلصق الرقم فتظهر كل الأسماء المسجلة عليه، وتضيف أسماء أو تستورد ملف CSV. تشبه تطبيقات كشف هوية المتصل، بواجهة عربية بسيطة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0d3242);--ink:light-dark(#06222e,#e6f5fa);--mute:light-dark(#4a6873,#9fc2cf);--line:light-dark(#b9dbe6,#1d4b5d);--acc:#ff2e7e;--acc-ink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:clamp(32px,8vw,48px);line-height:1.05;margin:8px 0 4px;font-weight:700}
+.sub{color:var(--mute);margin:0 0 18px}
+.dial{background:var(--ink);color:var(--bg);border-radius:22px;padding:18px;display:grid;gap:12px}
+.dial label{font-size:14px;opacity:.8}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{font:inherit;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:12px 14px;min-height:48px;width:100%}
+.dial input{font-size:26px;letter-spacing:.04em;text-align:left;direction:ltr;border:0;flex:1 1 200px;width:auto}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:500;border:0;border-radius:12px;min-height:44px;padding:10px 16px;cursor:pointer;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.p{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+button.x{background:none;border:0;color:var(--mute);min-height:36px;padding:4px 10px}
+#res{min-height:120px;display:grid;align-content:center;gap:8px;padding:8px 4px}
+.name{font-size:clamp(24px,6vw,34px);font-weight:700;line-height:1.2}
+.many{color:var(--acc);font-weight:700;font-size:15px}
+.num{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;opacity:.75;font-size:14px}
+.none{opacity:.75}
+section{margin-top:28px}
+h2{font-size:20px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.list{display:grid;gap:8px;margin-top:10px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.item b{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+@media(max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+#status{font-size:14px;color:var(--mute);min-height:1.5em;margin-top:8px}
+.tabs{display:flex;gap:6px;margin-top:22px;flex-wrap:wrap}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+[hidden]{display:none!important}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:18px;width:min(420px,92vw)}
+dialog::backdrop{background:#0008}
+.stat{font-size:28px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>من المتصل؟</h1>
+<p class="sub">الصق الرقم الذي اتصل بك لترى كل الأسماء المسجلة عليه في قاعدتك.</p>
+
+<div class="dial">
+  <label for="q">رقم المتصل</label>
+  <div class="row">
+    <input id="q" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx">
+    <button class="p" id="clr" type="button">مسح</button>
+  </div>
+  <div id="res"><div class="none">اكتب الرقم أو الصقه هنا</div></div>
+</div>
+<div id="status">جارٍ تحميل القاعدة…</div>
+
+<div class="tabs" role="group" aria-label="الأقسام">
+  <button type="button" data-tab="db" aria-pressed="true">القاعدة</button>
+  <button type="button" data-tab="add" aria-pressed="false">إضافة</button>
+  <button type="button" data-tab="imp" aria-pressed="false">استيراد</button>
+  <button type="button" data-tab="set" aria-pressed="false">الإعدادات</button>
+</div>
+
+<section id="tab-db">
+  <div class="row" style="align-items:baseline;justify-content:space-between">
+    <h2>القاعدة</h2><span id="count" class="note"></span>
+  </div>
+  <input id="s" type="search" placeholder="ابحث بالاسم أو بجزء من الرقم">
+  <div id="list" class="list"></div>
+  <p id="more" class="note"></p>
+</section>
+
+<section id="tab-add" hidden>
+  <h2>إضافة اسم</h2>
+  <form id="addf" class="card" style="display:grid;gap:10px">
+    <div class="grid">
+      <input id="an" placeholder="الاسم" required>
+      <input id="ap" inputmode="tel" placeholder="الرقم" dir="ltr" required>
+    </div>
+    <button class="p" type="submit">حفظ</button>
+    <p class="note">إذا كان الرقم موجوداً باسم آخر يُضاف الاسم الجديد بجانبه ولا يُحذف القديم.</p>
+  </form>
+</section>
+
+<section id="tab-imp" hidden>
+  <h2>استيراد ملف CSV</h2>
+  <div class="card" style="display:grid;gap:10px">
+    <input id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain">
+    <p class="note">ملف فيه عمود للاسم وعمود للرقم بأي ترتيب. من Excel: ملف ← حفظ باسم ← CSV UTF-8. الاستيراد يضيف للقاعدة ولا يحذف الموجود.</p>
+    <p class="note">أو الصق السطور هنا مباشرة (الاسم، الرقم في كل سطر):</p>
+    <textarea id="paste" rows="5" style="font:inherit;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px" placeholder="أحمد محمد,0501234567"></textarea>
+    <button class="p" id="pasteb" type="button">استيراد النص</button>
+  </div>
+</section>
+
+<section id="tab-set" hidden>
+  <h2>الإعدادات</h2>
+  <div class="card" style="display:grid;gap:10px">
+    <label for="cc">رمز الدولة للأرقام المحلية (مثل 05…)</label>
+    <input id="cc" inputmode="numeric" dir="ltr" value="966" style="max-width:140px">
+    <p class="note">اضبطه قبل الاستيراد. الأرقام التي تبدأ بـ + أو 00 لا تتأثر.</p>
+    <p class="note">القاعدة محفوظة على هذا الجوال فقط، خذ نسخة احتياطية بين فترة وأخرى.</p>
+    <div class="row">
+      <button class="p" id="bk" type="button">تنزيل نسخة احتياطية (CSV)</button>
+      <button id="wipe" type="button">حذف كل القاعدة</button>
+    </div>
+    <p class="note">لاستعادة النسخة: قسم «استيراد» ← اختر الملف.</p>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg">
+  <h2 id="dt"></h2>
+  <div id="dnum" class="num" style="text-align:right"></div>
+  <div id="dnames" class="list"></div>
+  <form id="dadd" class="row" style="margin-top:12px">
+    <input id="dnew" placeholder="إضافة اسم آخر" style="flex:1 1 160px;width:auto">
+    <button class="p" type="submit">إضافة</button>
+  </form>
+  <div class="row" style="margin-top:14px;justify-content:space-between">
+    <button id="ddel" type="button">حذف الرقم</button>
+    <button id="dclose" type="button">إغلاق</button>
+  </div>
+</dialog>
+
+<dialog id="cfm">
+  <p id="cfmt"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button id="cfmn" type="button">إلغاء</button>
+    <button id="cfmy" class="p" type="button">تأكيد</button>
+  </div>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = 'callerid.v1';
+const BUCKETS = 100;
+
+// ---- state: number(string) -> [names]
+let entries = new Map();
+let db = null, uid = null, mode = 'loading';
+let cc = '966';
+try { cc = localStorage.getItem(LS + '.cc') || '966'; } catch (e) {}
+$('cc').value = cc;
+
+// ---- phone normalization (same rules as the iPhone app)
+const AR = '٠١٢٣٤٥٦٧٨٩', FA = '۰۱۲۳۴۵۶۷۸۹';
+function digitsOf(s) {
+  let out = '';
+  for (const ch of String(s)) {
+    if (ch >= '0' && ch <= '9') out += ch;
+    else if (AR.includes(ch)) out += AR.indexOf(ch);
+    else if (FA.includes(ch)) out += FA.indexOf(ch);
+  }
+  return out;
+}
+function norm(raw) {
+  const t = String(raw).trim();
+  let d = digitsOf(t);
+  if (!d) return null;
+  const c = digitsOf(cc);
+  if (t.replace(/^[\s‎‏]+/, '').startsWith('+')) {}
+  else if (d.startsWith('00')) d = d.slice(2);
+  else if (d.startsWith('0')) d = c + d.replace(/^0+/, '');
+  else if (d.length <= 9) d = c + d;
+  return d.length >= 7 && d.length <= 15 ? d : null;
+}
+function looksPhone(s) {
+  const t = String(s).trim();
+  if (!t || /[^\d٠-٩۰-۹\s+\-().‎‏]/.test(t)) return false;
+  return digitsOf(t).length >= 7;
+}
+const cleanName = s => String(s).replace(/\s+/g, ' ').trim();
+const same = (a, b) => a.localeCompare(b, 'ar', { sensitivity: 'base' }) === 0;
+const bucketOf = n => 'b' + String(Number(n.slice(-2)) % BUCKETS).padStart(2, '0');
+
+// ---- persistence: 100 bucket documents in the viewer's private subtree
+function bucketData(b) {
+  const o = {};
+  for (const [n, names] of entries) if (bucketOf(n) === b) o[n] = names;
+  return { e: o, t: Date.now() };
+}
+let saving = Promise.resolve();
+function save(buckets) {
+  const list = [...new Set(buckets)];
+  saving = saving.then(async () => {
+    saveLocal(); return;
+    let i = 0;
+    for (const b of list) {
+      i++;
+      if (list.length > 3) status(`جارٍ الحفظ… ${i} من ${list.length}`);
+      const data = bucketData(b);
+      const ref = db.collection('data/users/' + uid).doc(b);
+      try {
+        if (Object.keys(data.e).length) await ref.set(data); else await ref.delete();
+      } catch (e) {
+        if (e && e.code === 'unavailable') {
+          await new Promise(r => setTimeout(r, 800 + Math.random() * 800));
+          try { Object.keys(data.e).length ? await ref.set(data) : await ref.delete(); continue; } catch (e2) { e = e2; }
+        }
+        status(e && e.code === 'quota_exceeded' ? 'القاعدة ممتلئة، احذف بعض الأرقام.' : 'تعذّر الحفظ، حاول مرة أخرى.');
+        return;
+      }
+    }
+    status(`محفوظ ✓ ${entries.size} رقم`);
+  });
+  return saving;
+}
+function saveLocal() {
+  try { localStorage.setItem(LS, JSON.stringify(Object.fromEntries(entries))); status(`محفوظ على هذا الجهاز ✓ ${entries.size} رقم`); }
+  catch (e) { status('تعذّر الحفظ على هذا الجهاز.'); }
+}
+function loadLocal() {
+  try { const o = JSON.parse(localStorage.getItem(LS) || '{}'); entries = new Map(Object.entries(o)); } catch (e) {}
+}
+
+// ---- edits
+function ready() {
+  if (mode === 'loading') { status('انتظر لحظة حتى تُحمَّل القاعدة…'); return false; }
+  return true;
+}
+function addPairs(pairs) {
+  if (!ready()) return 0;
+  const touched = [];
+  let added = 0;
+  for (const [n, name] of pairs) {
+    const list = entries.get(n) || [];
+    if (list.some(x => same(x, name))) continue;
+    entries.set(n, [...list, name]);
+    touched.push(bucketOf(n));
+    added++;
+  }
+  if (touched.length) save(touched);
+  render();
+  return added;
+}
+function removeName(n, name) {
+  if (!ready()) return;
+  const list = (entries.get(n) || []).filter(x => x !== name);
+  list.length ? entries.set(n, list) : entries.delete(n);
+  save([bucketOf(n)]); render();
+}
+function removeNumber(n) { if (!ready()) return; entries.delete(n); save([bucketOf(n)]); render(); }
+
+// ---- CSV
+function splitLine(line, d) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (ch === d && !q) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const lines = text.split(/\r\n|\n|\r/).filter(l => l.trim());
+  if (!lines.length) return { pairs: [], skipped: 0 };
+  const d = [',', ';', '\t', '|'].map(c => [c, lines[0].split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const pairs = []; let skipped = 0;
+  for (const line of lines) {
+    const f = splitLine(line, d);
+    const nums = f.filter(looksPhone).map(norm).filter(Boolean);
+    const name = cleanName(f.find(x => x && !looksPhone(x)) || '');
+    if (!nums.length || !name) { skipped++; continue; }
+    for (const n of nums) pairs.push([n, name]);
+  }
+  return { pairs, skipped };
+}
+function decode(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) {}
+  try { return new TextDecoder('windows-1256').decode(buf); } catch (e) {}
+  return new TextDecoder().decode(buf);
+}
+function doImport(text) {
+  const { pairs, skipped } = parseCSV(text);
+  const added = addPairs(pairs);
+  status(`تمت إضافة ${added} اسم${skipped ? ` • سطور متجاهلة: ${skipped}` : ''}`);
+}
+
+// ---- rendering
+function status(t) { $('status').textContent = t; }
+function lookup() {
+  const v = $('q').value;
+  const box = $('res');
+  if (!v.trim()) { box.innerHTML = '<div class="none">اكتب الرقم أو الصقه هنا</div>'; return; }
+  const n = norm(v);
+  if (!n) { box.innerHTML = '<div class="none">الرقم غير صالح</div>'; return; }
+  const names = entries.get(n) || [];
+  if (!names.length) {
+    box.innerHTML = `<div class="name" style="opacity:.7">غير موجود في القاعدة</div><div class="num">+${esc(n)}</div>`;
+    return;
+  }
+  box.innerHTML = (names.length > 1 ? `<div class="many">${names.length} أسماء لهذا الرقم</div>` : '') +
+    names.map(x => `<div class="name">${esc(x)}</div>`).join('') + `<div class="num">+${esc(n)}</div>`;
+}
+const LIMIT = 200;
+function renderList() {
+  const q = $('s').value.trim();
+  const qd = digitsOf(q).replace(/^0+/, '');
+  let keys = [...entries.keys()];
+  if (q) keys = keys.filter(n => (qd && n.includes(qd)) || entries.get(n).some(x => x.includes(q)));
+  keys.sort();
+  $('count').textContent = `${entries.size} رقم • ${[...entries.values()].reduce((a, l) => a + l.length, 0)} اسم`;
+  $('list').innerHTML = keys.slice(0, LIMIT).map(n =>
+    `<div class="item"><div><b>${esc(entries.get(n).join(' / '))}</b><div class="num">+${esc(n)}</div></div>` +
+    `<button type="button" data-open="${esc(n)}">فتح</button></div>`).join('') ||
+    `<p class="note">${entries.size ? 'لا نتائج.' : 'القاعدة فارغة. أضف اسماً أو استورد ملفاً.'}</p>`;
+  $('more').textContent = keys.length > LIMIT ? `يظهر أول ${LIMIT} من ${keys.length}. استخدم البحث للتضييق.` : '';
+}
+function render() { lookup(); renderList(); if ($('dlg').open) fillDlg(); }
+
+// ---- detail dialog
+let cur = null;
+function openDlg(n) { cur = n; fillDlg(); $('dlg').showModal(); }
+function fillDlg() {
+  const names = entries.get(cur) || [];
+  $('dt').textContent = names.length ? names.join(' / ') : 'لا أسماء';
+  $('dnum').textContent = '+' + cur;
+  $('dnames').innerHTML = names.map((x, i) =>
+    `<div class="item"><span>${esc(x)}</span><button type="button" class="x" data-rm="${i}">حذف</button></div>`).join('');
+}
+function confirmBox(text, fn) {
+  $('cfmt').textContent = text;
+  $('cfm').showModal();
+  $('cfmy').onclick = () => { $('cfm').close(); fn(); };
+}
+
+// ---- events
+$('q').addEventListener('input', lookup);
+$('clr').addEventListener('click', () => { $('q').value = ''; lookup(); $('q').focus(); });
+$('s').addEventListener('input', renderList);
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach(x => {
+    x.setAttribute('aria-pressed', x === b);
+    $('tab-' + x.dataset.tab).hidden = x !== b;
+  });
+}));
+$('list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openDlg(b.dataset.open); });
+$('dnames').addEventListener('click', e => {
+  const b = e.target.closest('[data-rm]');
+  if (b) removeName(cur, (entries.get(cur) || [])[+b.dataset.rm]);
+});
+$('dadd').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = cleanName($('dnew').value);
+  if (name) { addPairs([[cur, name]]); $('dnew').value = ''; }
+});
+$('ddel').addEventListener('click', () => confirmBox('حذف هذا الرقم وكل أسمائه؟', () => { removeNumber(cur); $('dlg').close(); }));
+$('dclose').addEventListener('click', () => $('dlg').close());
+$('cfmn').addEventListener('click', () => $('cfm').close());
+$('addf').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = norm($('ap').value), name = cleanName($('an').value);
+  if (!n || !name) { status('تأكد من الاسم والرقم.'); return; }
+  const added = addPairs([[n, name]]);
+  status(added ? `أُضيف ${name}` : 'الاسم موجود مسبقاً لهذا الرقم.');
+  $('an').value = ''; $('ap').value = ''; $('an').focus();
+});
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  status('جارٍ قراءة الملف…');
+  doImport(decode(await f.arrayBuffer()));
+  e.target.value = '';
+});
+$('pasteb').addEventListener('click', () => { doImport($('paste').value); $('paste').value = ''; });
+$('cc').addEventListener('change', () => {
+  cc = digitsOf($('cc').value) || '966'; $('cc').value = cc;
+  try { localStorage.setItem(LS + '.cc', cc); } catch (e) {}
+  lookup();
+});
+$('bk').addEventListener('click', () => {
+  const q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  const rows = ['الاسم,الرقم'];
+  for (const [n, names] of [...entries].sort()) for (const x of names) rows.push(q(x) + ',+' + n);
+  const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'caller-backup-' + new Date().toLocaleDateString('en-CA') + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('wipe').addEventListener('click', () => ready() && confirmBox('حذف كل الأسماء والأرقام نهائياً؟', () => {
+  const b = [...new Set([...entries.keys()].map(bucketOf))];
+  entries.clear(); save(b); render();
+}));
+
+// ---- start
+mode = 'local'; loadLocal(); render();
+status(entries.size ? `القاعدة جاهزة • ${entries.size} رقم` : 'القاعدة فارغة. ابدأ من «استيراد».');
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); } catch (e) {}
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+}
+</script>
+</body>
+</html>
