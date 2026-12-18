@@ -5,7 +5,7 @@ import { UNCAT_EXP, UNCAT_INC } from '../seed.js';
 import { catById, catPath, childrenOf, descendants } from '../ledger.js';
 import { h, normalize, uid } from '../util.js';
 import { $, categoryOptions, compressImage, confirmBox, modal, toast } from '../ui.js';
-import { brandDomain, cleanDomain, merchantBadge } from '../brands.js';
+import { brandDomain, categoryBadge, cleanDomain, merchantBadge } from '../brands.js';
 
 let kind = 'expense';
 const open = new Set();
@@ -31,7 +31,7 @@ export function render(el) {
     const nMerch = S.merchants.filter((m) => descendants(S, c.id).has(m.categoryId)).length;
     return `<div class="cat-node d${depth}">
       <div class="cat-row" data-toggle="${c.id}">
-        <span class="cat-ic" style="--c:${c.color}">${h(c.icon || '•')}</span>
+        ${categoryBadge(c)}
         <span class="cat-name"><b>${h(c.name)}</b><small>${subs.length ? subs.length + ' فرعي · ' : ''}${nMerch} محل${count.get(c.id) ? ' · ' + count.get(c.id) + ' عملية' : ''}</small></span>
         <span class="chev">${isOpen ? '▾' : '◂'}</span>
       </div>
@@ -56,7 +56,7 @@ export function render(el) {
   <p class="hint">الهيكل: ${kind === 'income' ? 'إيرادات' : 'مصروفات'} ← التصنيف الرئيسي ← التصنيف الفرعي ← المحل. اضغط على التصنيف لعرض محلاته.</p>
   ${unclassified.length ? `<div class="card uncat"><h3>❔ محلات غير مصنفة (${unclassified.length})</h3>
     <p class="hint">صنّفها مرة واحدة وسيتذكر التطبيق تصنيفها في العمليات القادمة.</p>
-    ${unclassified.map((m) => `<div class="uncat-row"><span>${h(m.name)}</span>
+    ${unclassified.map((m) => `<div class="uncat-row"><span class="uncat-name">${merchantBadge(m, { cls: 'mini-ic' })}${h(m.name)}</span>
       <select data-classify="${m.id}">${categoryOptions(kind, '', { empty: 'اختر التصنيف…' })}</select></div>`).join('')}</div>` : ''}
   <div class="row"><button class="btn primary" id="addRoot">+ تصنيف رئيسي</button><input id="mq" type="search" class="grow" placeholder="ابحث عن محل…"></div>
   <div id="mres"></div>
@@ -82,7 +82,7 @@ export function render(el) {
     const q = e.target.value.trim().toLowerCase();
     $('#mres', el).innerHTML = q
       ? `<div class="merch-list card">${S.merchants.filter((m) => [m.name, ...(m.aliases || [])].some((n) => n.toLowerCase().includes(q))).slice(0, 30)
-          .map((m) => `<button class="merch" data-merch2="${m.id}">${h(m.name)}<small>${h(catPath(S, m.categoryId).map((c) => c.name).join(' ← '))}</small></button>`).join('') || '<p class="hint">لا نتائج</p>'}</div>`
+          .map((m) => `<button class="merch" data-merch2="${m.id}">${merchantBadge(m, { cls: 'mini-ic' })}${h(m.name)}<small>${h(catPath(S, m.categoryId).map((c) => c.name).join(' ← '))}</small></button>`).join('') || '<p class="hint">لا نتائج</p>'}</div>`
       : '';
     el.querySelectorAll('[data-merch2]').forEach((b) => (b.onclick = () => merchantForm(S.merchMap.get(b.dataset.merch2))));
   };
@@ -245,7 +245,7 @@ export function render(el) {
             <label>إيموجي<input name="icon" maxlength="4" value="${h(mer.icon || '')}" placeholder="⛽"></label>
             <label>موقع المحل (للشعار التلقائي)<input name="domain" dir="ltr" value="${h(mer.domain || '')}" placeholder="${h(brandDomain({ ...mer, domain: '' }) || 'example.com')}"></label>
           </div>
-          ${S.settings.autoLogos ? '' : '<p class="hint">الشعارات التلقائية متوقفة. فعّلها من الإعدادات ← المظهر.</p>'}
+          ${S.settings.autoLogos === false ? '<p class="hint">الشعارات المعروفة متوقفة، وسيظهر شعار مصمم من اسم المحل. يمكنك تفعيل الشعارات المعروفة من الإعدادات ← المظهر.</p>' : '<p class="hint">إن لم يتوفر شعار معروف، يصمم التطبيق شعاراً من اسم المحل تلقائياً.</p>'}
         </fieldset>
         ${!isNew ? `<p class="hint">${S.transactions.filter((t) => t.merchantId === mer.id).length} عملية مرتبطة · <a href="#/tx?merchant=${mer.id}" data-close>عرض العمليات</a></p>` : ''}
         <div class="row-end">${isNew ? '' : '<button type="button" class="btn danger ghost" data-del>حذف</button>'}<button class="btn primary">حفظ</button></div>

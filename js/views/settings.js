@@ -6,7 +6,7 @@ import { $, confirmBox, modal, toast } from '../ui.js';
 import { applyTheme } from '../theme.js';
 import { INBOX_MARK as INBOX } from './add.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 export function render(el) {
   const st = S.settings;
@@ -20,8 +20,8 @@ export function render(el) {
       <label>العملة الأساسية<select id="baseCur">${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${(st.baseCurrency || 'SAR') === k ? 'selected' : ''}>${k} — ${v.ar}</option>`).join('')}</select></label>
       <label>بداية الأسبوع<select id="week">${[[0, 'الأحد'], [6, 'السبت'], [1, 'الإثنين']].map(([k, v]) => `<option value="${k}" ${(st.weekStart ?? 0) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     </div>
-    <label class="check"><input type="checkbox" id="autoLogos" ${st.autoLogos ? 'checked' : ''}> عرض شعارات المحلات المعروفة تلقائياً (ماكدونالدز، الدريس، نتفلكس…)</label>
-    <p class="hint">يجلب التطبيق الشعار من خدمة أيقونات Google باسم موقع العلامة فقط (مثل netflix.com)، دون أي مبالغ أو بيانات شخصية. يمكنك بدلاً من ذلك رفع شعار أو اختيار إيموجي لأي محل من «التصنيفات».</p>
+    <label class="check"><input type="checkbox" id="autoLogos" ${st.autoLogos !== false ? 'checked' : ''}> عرض شعارات التصنيفات والمحلات (المعروفة تلقائياً، والمصممة من الاسم عند عدم توفرها)</label>
+    <p class="hint">يجلب التطبيق الشعار من خدمة أيقونات Google باسم موقع العلامة فقط (مثل netflix.com)، دون أي مبالغ أو بيانات شخصية. إن لم يتوفر شعار معروف، يصمم التطبيق شعاراً من اسم المحل. ويمكنك أيضاً رفع شعار أو اختيار إيموجي لأي محل من «التصنيفات».</p>
   </section>
 
   <section class="card"><h3>🔒 حماية التطبيق</h3>
