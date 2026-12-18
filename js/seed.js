@@ -172,6 +172,7 @@ export async function ensureSeed() {
     { store: 'settings', value: { key: 'baseCurrency', value: 'SAR' } },
     { store: 'settings', value: { key: 'weekStart', value: 0 } },
     { store: 'settings', value: { key: 'theme', value: 'auto' } },
+    { store: 'settings', value: { key: 'autoLogos', value: true } },
   ];
   await db.batch(ops);
   return true;

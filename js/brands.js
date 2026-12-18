@@ -1,4 +1,4 @@
-// شعارات المحلات: شعار يرفعه المستخدم، أو شعار تلقائي من موقع العلامة التجارية، أو إيموجي، أو أيقونة التصنيف.
+// شعارات التصنيفات والمحلات: شعار معروف/مرفوع إن توفر، وإلا شعار مصمم تلقائياً من الاسم.
 import { S } from './state.js';
 import { catById } from './ledger.js';
 import { h, normalize } from './util.js';
@@ -133,7 +133,7 @@ export const cleanDomain = (s) =>
 export function logoUrl(m) {
   if (!m) return null;
   if (m.logo) return m.logo;
-  if (!S.settings.autoLogos) return null;
+  if (S.settings.autoLogos === false) return null;
   const d = brandDomain(m);
   return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128` : null;
 }
@@ -144,12 +144,64 @@ window.__logoOk = (img) => {
   else img.parentElement?.classList.add('has-logo');
 };
 
-/** أيقونة دائرية: شعار المحل فوق الإيموجي (الإيموجي يظهر إن لم يتوفر الشعار) */
+const LOGO_PALETTE = [
+  ['#0f766e', '#14b8a6'], ['#b45309', '#f59e0b'], ['#be123c', '#fb7185'],
+  ['#1d4ed8', '#38bdf8'], ['#6d28d9', '#a78bfa'], ['#15803d', '#84cc16'],
+  ['#c2410c', '#fb923c'], ['#0e7490', '#22d3ee'], ['#a21caf', '#e879f9'],
+  ['#334155', '#94a3b8'],
+];
+
+function logoColors(name = '') {
+  let hash = 0;
+  for (const ch of normalize(name)) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return LOGO_PALETTE[hash % LOGO_PALETTE.length];
+}
+
+/** الحروف الأولى لشعار مصمم من الاسم عند عدم توفر شعار معروف */
+export function logoInitials(name = '') {
+  const clean = String(name).replace(/[()\[\]{}]/g, ' ').trim();
+  const latin = clean.match(/[A-Za-z][A-Za-z0-9]*/g);
+  if (latin?.length) return latin.slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const words = clean.split(/\s+/).filter(Boolean).map((w) => w.replace(/^ال/, '') || w);
+  return (words[0]?.[0] || '؟') + (words.length > 1 ? words[1][0] : '');
+}
+
+function generatedLogo(name, symbol = '') {
+  const [from, to] = logoColors(name);
+  const text = symbol || logoInitials(name);
+  return `<span class="gen-logo" style="--logo-from:${from};--logo-to:${to}" aria-hidden="true">${h(text)}</span>`;
+}
+
+const CATEGORY_SYMBOLS = [
+  [/قهوة|مقهى|كافي|coffee|cafe/i, '☕'], [/مطعم|أكل|وجبة|برجر|بيتزا|food/i, '🍽️'],
+  [/بقالة|تموينات|سوبر|ماركت|grocery|market/i, '🛒'], [/خضار|فواكه|vegetable|fruit/i, '🥬'],
+  [/بنزين|وقود|محطة|fuel|petrol/i, '⛽'], [/كهرباء|مياه|فاتورة|خدمة|bill/i, '🧾'],
+  [/اتصال|إنترنت|جوال|هاتف|telecom|internet/i, '📶'], [/اشتراك|نتفلكس|شاهد|subscription/i, '🔁'],
+  [/تسوق|ملابس|متجر|shopping|clothes/i, '🛍️'], [/صحة|صيدلية|مستشفى|عيادة|health|pharmacy/i, '💊'],
+  [/سيارة|صيانة|ورشة|car|auto/i, '🚗'], [/منزل|أثاث|بيت|home|furniture/i, '🛋️'],
+  [/ترفيه|سينما|ألعاب|fun|cinema|game/i, '🎮'], [/سفر|فندق|طيران|travel|hotel|flight/i, '✈️'],
+  [/تعليم|مدرسة|جامعة|دورة|education|school/i, '🎓'], [/راتب|دخل|مكافأة|salary|income/i, '💼'],
+  [/استثمار|أسهم|invest/i, '📈'], [/هدية|عائلة|gift|family/i, '🎁'],
+];
+
+/** شعار تصنيف: أيقونته المحفوظة، أو رمز مستنتج من اسمه، أو حروفه الأولى */
+export function categoryBadge(c, { cls = 'cat-ic' } = {}) {
+  if (!c) return generatedLogo('؟');
+  const inferred = CATEGORY_SYMBOLS.find(([re]) => re.test(c.name || ''))?.[1];
+  const symbol = c.icon || inferred || '';
+  const color = c.color || logoColors(c.name)[0];
+  return `<span class="${cls} cat-logo" style="--c:${h(color)}" title="${h(c.name || '')}">${symbol ? `<span class="cat-symbol">${h(symbol)}</span>` : generatedLogo(c.name)}</span>`;
+}
+
+/** شعار محل: المرفوع/المعروف أولاً، وإلا شعار مصمم من اسمه */
 export function merchantBadge(m, { fallback = '•', color = 'var(--muted)', cls = 'tx-ic' } = {}) {
   const cat = m ? catById(S, m.categoryId) : null;
-  const emoji = m?.icon || (cat && !cat.system ? cat.icon : '') || fallback;
   const url = logoUrl(m);
-  return `<span class="${cls} m-ic" style="--c:${color}"><span class="m-emoji">${h(emoji)}</span>${
+  const designed = m?.icon
+    ? `<span class="m-emoji">${h(m.icon)}</span>`
+    : generatedLogo(m?.name || fallback);
+  const catMark = cat?.icon && !m?.icon ? `<span class="m-cat-mark">${h(cat.icon)}</span>` : '';
+  return `<span class="${cls} m-ic" style="--c:${color}" title="${h(m?.name || '')}">${designed}${catMark}${
     url ? `<img class="m-logo" src="${h(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="__logoOk(this)" onerror="this.remove()">` : ''
   }</span>`;
 }
