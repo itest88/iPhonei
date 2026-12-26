@@ -6,7 +6,8 @@ import {
 import { addMonths, fmtMoney, h, monthKey, monthName, monthRange, shortMonth, today } from '../util.js';
 import { columns, donut, hbars, line } from '../charts.js';
 import { txRow } from '../ui.js';
-import { importFromClipboard } from './add.js';
+import { importFromClipboard, reviewPending } from './add.js';
+import { inboxReady, pendingMessages } from '../inbox.js';
 
 let viewMonth = null;
 
@@ -29,6 +30,8 @@ export function render(el) {
   const recent = filterTx(S, {}).slice(0, 6);
   const f = (v) => fmtMoney(v, cur);
   const first = !S.transactions.length;
+  const pending = pendingMessages();
+  const auto = inboxReady();
 
   el.innerHTML = `
   ${first ? `<div class="card welcome"><h2>أهلاً بك في مصروفاتي 👋</h2>
@@ -43,7 +46,9 @@ export function render(el) {
       <small>${h(a.name)}</small><b class="${(nw.balances[a.id] || 0) < 0 ? 'neg' : ''}">${fmtMoney(nw.balances[a.id] || 0, a.currency)}</b></a>`).join('')}</div>
   </section>
 
-  <button class="btn inbox-btn" id="inbox">📥 استيراد رسائل البنك من الحافظة</button>
+  ${pending.length ? `<button class="btn primary inbox-btn" id="review">📝 ${pending.length === 1 ? 'رسالة بنكية تحتاج' : `${pending.length} رسائل بنكية تحتاج`} مراجعتك<small>${h([...new Set(pending.map((p) => p.reason).filter(Boolean))].slice(0, 2).join('، '))}</small></button>` : ''}
+  ${auto ? `<button class="btn ghost inbox-btn" id="sync">🔄 تحديث رسائل البنك${S.settings.inboxLast ? `<small>آخر تحديث ${h(S.settings.inboxLast)}</small>` : ''}</button>`
+    : '<button class="btn inbox-btn" id="inbox">📥 استيراد رسائل البنك من الحافظة</button>'}
 
   <div class="month-nav">
     <button class="icon-btn" data-m="-1" aria-label="الشهر السابق">›</button>
@@ -93,7 +98,10 @@ export function render(el) {
   <section class="card"><h3>آخر العمليات <a class="link" href="#/tx">عرض الكل</a></h3>
     ${recent.length ? `<div class="tx-list">${recent.map(txRow).join('')}</div>` : '<p class="hint">لا توجد عمليات بعد.</p>'}</section>`;
 
-  el.querySelector('#inbox').onclick = () => importFromClipboard();
+  const on = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = fn; };
+  on('#inbox', () => importFromClipboard());
+  on('#review', () => reviewPending());
+  on('#sync', () => window.dispatchEvent(new Event('inbox-sync')));
   el.querySelectorAll('[data-m]').forEach((b) =>
     b.addEventListener('click', () => {
       viewMonth = addMonths(viewMonth, +b.dataset.m);

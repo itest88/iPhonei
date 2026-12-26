@@ -5,6 +5,7 @@ import { accountBalance, catById, catPathText } from '../ledger.js';
 import { merchantBadge } from '../brands.js';
 import { KIND_LABELS, buildDraft, fieldReport, parseMessages } from '../parser.js';
 import { aiExtract } from '../ai.js';
+import { draftFromResult, parserContext, pendingMessages, removePending } from '../inbox.js';
 import { db } from '../db.js';
 import { fmtDate, fmtMoney, fmtTime, h, normalize, uid } from '../util.js';
 import { $, TxForm, accountOptions, confirmBox, toast } from '../ui.js';
@@ -89,6 +90,12 @@ export async function importFromClipboard() {
   location.hash = '#/add/sms?auto=1';
 }
 
+/** زر «رسائل تحتاج مراجعتك» في الرئيسية */
+export function reviewPending() {
+  lastText = pendingMessages().map((p) => p.raw).join('\n\n');
+  location.hash = '#/add/sms?auto=1';
+}
+
 export function renderSms(el, params = {}) {
   let autoRun = false;
   if (params.text) {
@@ -145,13 +152,7 @@ export function renderSms(el, params = {}) {
   async function analyze(useAI) {
     const text = ta.value.trim();
     if (!text) return toast('الصق رسالة أولاً', 'warn');
-    const ctx = {
-      merchants: S.merchants, cards: S.cards, accounts: S.accounts.filter((a) => !a.archived),
-      uncatExp: UNCAT_EXP, uncatInc: UNCAT_INC,
-      catIds: { salary: 'salary', refund: 'refund', incoming: 'incoming' },
-    };
-    // التأكد أن معرفات التصنيفات الافتراضية ما زالت موجودة
-    for (const k of Object.keys(ctx.catIds)) if (!S.catMap.has(ctx.catIds[k])) ctx.catIds[k] = UNCAT_INC;
+    const ctx = parserContext();
     let results = parseMessages(text, ctx);
     if (useAI) {
       const btn = $('#ai', el);
@@ -226,25 +227,7 @@ export function renderSms(el, params = {}) {
         </div>`;
       box.appendChild(card);
       const d = r.draft;
-      const draft = {
-        type: d.type || 'expense',
-        amount: d.amount,
-        date: d.date || '',
-        time: d.time || '',
-        categoryId: d.categoryId,
-        merchantId: d.merchantId,
-        merchantRaw: d.merchantRaw,
-        payee: d.payee,
-        accountId: d.accountId || '',
-        toAccountId: d.toAccountId || '',
-        cardId: d.cardId,
-        method: d.method || '',
-        location: d.location || '',
-        balanceAfter: d.balanceAfter,
-        origCurrency: f.currency,
-        smsText: r.raw,
-        smsHash: r.fingerprint,
-      };
+      const draft = draftFromResult(r);
       const form = new TxForm(card.querySelector('.sms-form'), draft, { sms: true });
       const item = { card, form, r, saved: false, dup: !!(dupSaved || dupBatch) };
       items.push(item);
@@ -309,6 +292,7 @@ export function renderSms(el, params = {}) {
       checkBal();
 
       card.querySelector('[data-skip]').onclick = () => {
+        removePending(r.fingerprint);
         card.remove();
         item.saved = true;
         updateBulk();
@@ -403,6 +387,7 @@ export function renderSms(el, params = {}) {
       tx.source = item.r.ai ? 'ai' : 'sms';
       if (item.forceDup) tx.smsHash = tx.smsHash + '#' + Date.now();
       await saveTx(tx, { learn, receipt });
+      await removePending(item.r.fingerprint);
       item.saved = true;
       item.card.classList.add('done');
       item.card.innerHTML = `<div class="sms-head"><b>✓ تم الحفظ</b><a class="link" href="#/tx/${tx.id}">عرض</a></div>`;

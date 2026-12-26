@@ -5,6 +5,7 @@ import { S, load, setNotifyHook } from './state.js';
 import { applyTheme } from './theme.js';
 import { sha256 } from './util.js';
 import { $, toast } from './ui.js';
+import { syncInbox } from './inbox.js';
 import * as home from './views/home.js';
 import * as txv from './views/tx.js';
 import * as add from './views/add.js';
@@ -125,9 +126,13 @@ function lockScreen() {
   });
 }
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  else if (S.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60_000) lockScreen();
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    return;
+  }
+  if (S.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60_000) await lockScreen();
+  pullInbox();
 });
 window.addEventListener('app-lock', () => lockScreen());
 
@@ -142,6 +147,27 @@ setNotifyHook(async (title, body, kind) => {
     }
   } catch {}
 });
+
+/* ---------------- صندوق رسائل البنك ---------------- */
+async function pullInbox(force = false) {
+  if (document.getElementById('lock')) return;
+  try {
+    const n = await syncInbox({ force });
+    if (!n) return;
+    if (n.saved || n.review) {
+      toast([n.saved && `سُجّلت ${n.saved === 1 ? 'عملية جديدة' : n.saved + ' عمليات جديدة'} ✓`, n.review && `${n.review} تحتاج مراجعتك`].filter(Boolean).join(' — '), n.review ? 'warn' : 'ok', 5000);
+    } else if (force) toast('لا توجد رسائل جديدة');
+    // تحديث الشاشات التي تعرض البيانات فقط، دون مقاطعة نموذج مفتوح
+    const [a, b] = parseHash().parts;
+    if (!a || (a === 'tx' && !b && (n.saved || n.review))) route();
+  } catch (e) {
+    // قد تكون عمليات سُجّلت قبل انقطاع الاتصال
+    if (!parseHash().parts[0]) route();
+    // انقطاع الإنترنت عند الفتح أمر عادي ولا يستحق تنبيهاً
+    if (force || !e.offline) toast(e.message, 'error', 6000);
+  }
+}
+window.addEventListener('inbox-sync', () => pullInbox(true));
 
 /* ---------------- التشغيل ---------------- */
 async function boot() {
@@ -158,6 +184,7 @@ async function boot() {
   await lockScreen();
   window.addEventListener('hashchange', route);
   route();
+  pullInbox();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

@@ -436,3 +436,6 @@ ul.help li, ol.help li { margin-bottom: 4px; }
 .m-cat-mark{position:absolute;inset-inline-end:1px;bottom:0;font-size:9px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35));z-index:1}
 .m-ic.has-logo .m-cat-mark{display:none}
 .uncat-name{display:flex;align-items:center;gap:2px}
+
+/* صندوق رسائل البنك */
+.inbox-btn small{color:inherit;opacity:.8;font-weight:400;margin-inline-start:8px}

@@ -5,8 +5,10 @@ import { CURRENCIES, download, h, sha256, today } from '../util.js';
 import { $, confirmBox, modal, toast } from '../ui.js';
 import { applyTheme } from '../theme.js';
 import { INBOX_MARK as INBOX } from './add.js';
+import { inboxReady, verifyInbox } from '../inbox.js';
+import { parseRepo } from '../inbox-rules.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 export function render(el) {
   const st = S.settings;
@@ -28,7 +30,7 @@ export function render(el) {
     <p class="hint">${hasPin ? 'التطبيق محمي برمز سري، ويُقفل تلقائياً بعد دقيقة من الخروج منه.' : 'أضف رمزاً سرياً (4–8 أرقام) لفتح التطبيق.'}</p>
     <div class="row wrap"><button class="btn ${hasPin ? '' : 'primary'}" id="pin">${hasPin ? 'تغيير الرمز' : 'تعيين رمز سري'}</button>
     ${hasPin ? '<button class="btn ghost" id="nopin">إزالة الرمز</button><button class="btn ghost" id="lockNow">قفل الآن</button>' : ''}</div>
-    <p class="hint">بياناتك محفوظة على هذا الجهاز فقط (لا يوجد خادم). احرص على أخذ نسخة احتياطية دورياً.</p>
+    <p class="hint">بياناتك محفوظة على هذا الجهاز${inboxReady() ? '، ورسائل البنك تمر عبر مستودعك الخاص في GitHub' : ' فقط (لا يوجد خادم)'}. احرص على أخذ نسخة احتياطية دورياً.</p>
   </section>
 
   <section class="card"><h3>✨ الذكاء الاصطناعي (اختياري)</h3>
@@ -45,6 +47,8 @@ export function render(el) {
     </div>
     <p class="hint">على الآيفون: احفظ الملف في تطبيق "الملفات" أو iCloud Drive.</p>
   </section>
+
+  ${inboxSection()}
 
   ${autoSmsSection()}
 
@@ -97,10 +101,38 @@ export function render(el) {
   const da = $('#delAi', el);
   if (da) da.onclick = async () => { await setSetting('aiKey', null); render(el); };
 
+  $('#saveInbox', el).onclick = async (e) => {
+    const btn = e.currentTarget;
+    const repo = parseRepo($('#inboxRepo', el).value);
+    const token = $('#inboxToken', el).value.trim();
+    if (!repo) return toast('اكتب المستودع بهذا الشكل: اسم-الحساب/اسم-المستودع', 'warn', 5000);
+    if (!token) return toast('الصق المفتاح أولاً', 'warn');
+    btn.disabled = true;
+    btn.textContent = '⏳ جاري التحقق…';
+    try {
+      await verifyInbox(repo, token);
+      await setSetting('inboxRepo', repo);
+      await setSetting('inboxToken', token);
+      toast('تم ربط الصندوق ✓');
+      render(el);
+      window.dispatchEvent(new Event('inbox-sync'));
+    } catch (err) {
+      toast(err.message, 'error', 7000);
+      btn.disabled = false;
+      btn.textContent = 'تحقق وحفظ';
+    }
+  };
+  const di = $('#delInbox', el);
+  if (di) di.onclick = async () => {
+    if (!(await confirmBox('إيقاف الاستقبال التلقائي؟ العمليات المسجلة تبقى كما هي.', { ok: 'إيقاف' }))) return;
+    await setSetting('inboxToken', null);
+    render(el);
+  };
+
   $('#backup', el).onclick = async () => {
     const data = await db.exportAll();
-    // لا نضع مفتاح الذكاء الاصطناعي في النسخة الاحتياطية
-    data.data.settings = data.data.settings.filter((s) => s.key !== 'aiKey');
+    // لا نضع المفاتيح السرية في النسخة الاحتياطية
+    data.data.settings = data.data.settings.filter((s) => s.key !== 'aiKey' && s.key !== 'inboxToken');
     download(`masrofati-backup-${today()}.json`, JSON.stringify(data), 'application/json');
     await setSetting('lastBackup', new Date().toLocaleString('ar-SA-u-nu-latn'));
     toast('تم تنزيل النسخة الاحتياطية');
@@ -113,9 +145,13 @@ export function render(el) {
       const data = JSON.parse(await file.text());
       const n = data?.data?.transactions?.length ?? 0;
       if (!(await confirmBox(`استعادة النسخة (${n} عملية)؟ سيتم استبدال جميع البيانات الحالية.`, { ok: 'استعادة', danger: true }))) return;
-      const keepKey = S.settings.aiKey;
+      const { aiKey: keepKey, inboxToken: keepToken, inboxRepo: keepRepo } = S.settings;
       await db.importAll(data);
       if (keepKey) await db.setSetting('aiKey', keepKey);
+      if (keepToken) {
+        await db.setSetting('inboxToken', keepToken);
+        await db.setSetting('inboxRepo', keepRepo);
+      }
       await load();
       applyTheme();
       toast('تمت الاستعادة بنجاح');
@@ -150,6 +186,21 @@ function pinDialog(onDone) {
   };
 }
 
+// ---- الاستقبال التلقائي عبر مستودع GitHub خاص ----
+function inboxSection() {
+  const st = S.settings;
+  const on = inboxReady();
+  const url = on ? `https://api.github.com/repos/${st.inboxRepo}/issues` : '';
+  return `<section class="card"><h3>📡 الاستقبال التلقائي لرسائل البنك ${on ? '<small class="badge ok">مفعّل</small>' : ''}</h3>
+    <p class="hint">اختصار الآيفون يرسل رسالة البنك إلى مستودع <b>خاص</b> في حسابك على GitHub، ويسجلها التطبيق تلقائياً كلما فتحته. العمليات غير الواضحة تنتظر مراجعتك في الرئيسية. نصوص الرسائل تمر عبر GitHub وتبقى في سجله حتى تحذف المستودع.</p>
+    <label>المستودع<input id="inboxRepo" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="username/bank-inbox" value="${h(st.inboxRepo || '')}"></label>
+    <label>المفتاح (Fine-grained token)<input id="inboxToken" type="password" autocomplete="off" placeholder="github_pat_…" value="${h(st.inboxToken || '')}"></label>
+    <p class="hint">أعطِ المفتاح هذا المستودع وحده، وصلاحية <b>Issues: Read and write</b> فقط. يُحفظ على جهازك ولا يدخل في النسخة الاحتياطية.</p>
+    <div class="row wrap"><button class="btn primary" id="saveInbox">تحقق وحفظ</button>${on ? '<button class="btn ghost" id="delInbox">إيقاف</button>' : ''}</div>
+    ${on ? `<p class="hint">رابط الاختصار:</p><span class="code-line">${h(url)}</span><button class="btn sm ghost" data-copy="${h(url)}">نسخ الرابط</button>` : ''}
+  </section>`;
+}
+
 // ---- دليل القراءة التلقائية لرسائل البنك عبر تطبيق «الاختصارات» ----
 function autoSmsSection() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -182,7 +233,7 @@ function autoSmsSection() {
       <li>أضف إجراء <b>«فتح عناوين URL»</b> على النص.</li>
     </ol>${inputNote}
   </div>`;
-  return `<section class="card"><h3>⚡ القراءة التلقائية لرسائل البنك</h3>
+  return `<section class="card"><h3>⚡ البديل بدون إنترنت: القراءة عبر الحافظة</h3>
     <p class="hint">اجعل الآيفون يرسل رسائل البنك إلى التطبيق بدون نسخ ولصق، عبر تطبيق «الاختصارات». لن تُحفظ أي عملية قبل مراجعتك.</p>
     <details><summary><b>عرض خطوات الإعداد</b></summary>${standalone ? clip + link : link + clip}</details>
   </section>`;
