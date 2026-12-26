@@ -8,7 +8,7 @@ import { INBOX_MARK as INBOX } from './add.js';
 import { inboxReady, verifyInbox } from '../inbox.js';
 import { parseRepo } from '../inbox-rules.js';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.5.0';
 
 export function render(el) {
   const st = S.settings;
@@ -58,7 +58,13 @@ export function render(el) {
   </section>
 
   <section class="card danger-zone"><h3>منطقة الخطر</h3>
-    <button class="btn danger ghost" id="wipe">حذف جميع البيانات</button></section>
+    <p class="hint">الحذف نهائي ولا يمكن التراجع عنه. خذ نسخة احتياطية أولاً.</p>
+    <div class="wipe-list">
+      <button class="btn danger ghost" id="wipeTx">حذف جميع العمليات (${S.transactions.length})</button>
+      <button class="btn danger ghost" id="wipeCards">حذف جميع البطاقات (${S.cards.length})</button>
+      <button class="btn danger ghost" id="wipeAcc">حذف جميع الحسابات (${S.accounts.length})</button>
+      <button class="btn danger" id="wipe">حذف كل البيانات</button>
+    </div></section>
   <p class="hint center">مصروفاتي | My Expenses — الإصدار ${APP_VERSION}</p>`;
 
   el.querySelectorAll('[data-copy]').forEach((b) =>
@@ -162,8 +168,46 @@ export function render(el) {
       e.target.value = '';
     }
   };
+  // حذف جزئي: تأكيد يوضح ما سيُحذف وما سيبقى، ثم حذف ذرّي
+  const wipePart = (sel, { count, guard, msg, ok, ops, reset = [], done }) => {
+    $(sel, el).onclick = async () => {
+      if (!count()) return toast('لا يوجد شيء لحذفه', 'warn');
+      const blocked = guard?.();
+      if (blocked) return toast(blocked, 'warn', 6000);
+      if (!(await confirmBox(msg(), { ok, danger: true }))) return;
+      await db.batch([...ops, ...reset.map((key) => ({ store: 'settings', op: 'del', id: key }))]);
+      await load();
+      toast(done);
+      render(el);
+    };
+  };
+  const clear = (store) => ({ store, op: 'clear' });
+  wipePart('#wipeTx', {
+    count: () => S.transactions.length,
+    msg: () => `سيتم حذف جميع العمليات (${S.transactions.length}) وصور فواتيرها نهائياً، وترجع الأرصدة إلى الرصيد الافتتاحي. تبقى الحسابات والبطاقات والتصنيفات والميزانيات. هل أخذت نسخة احتياطية؟`,
+    ok: 'حذف العمليات',
+    ops: [clear('transactions'), clear('receipts')],
+    reset: ['budgetAlerts'],
+    done: 'تم حذف جميع العمليات',
+  });
+  wipePart('#wipeAcc', {
+    count: () => S.accounts.length,
+    guard: () => (S.transactions.length ? `لا يمكن حذف الحسابات وعليها ${S.transactions.length} عملية. احذف جميع العمليات أولاً.` : null),
+    msg: () => `سيتم حذف جميع الحسابات (${S.accounts.length}) وأرصدتها الافتتاحية، ومعها البطاقات المرتبطة بها (${S.cards.length}) نهائياً. تبقى التصنيفات والمحلات والميزانيات. هل أخذت نسخة احتياطية؟`,
+    ok: 'حذف الحسابات',
+    ops: [clear('accounts'), clear('cards')],
+    reset: ['lastAccountId', 'lastSmsAccountId'],
+    done: 'تم حذف جميع الحسابات وبطاقاتها',
+  });
+  wipePart('#wipeCards', {
+    count: () => S.cards.length,
+    msg: () => `سيتم حذف جميع البطاقات (${S.cards.length}) نهائياً. تبقى الحسابات والعمليات السابقة، لكن رسائل البنك لن تُربط بحساباتك عن طريق رقم البطاقة حتى تضيفها من جديد. هل أخذت نسخة احتياطية؟`,
+    ok: 'حذف البطاقات',
+    ops: [clear('cards')],
+    done: 'تم حذف جميع البطاقات',
+  });
   $('#wipe', el).onclick = async () => {
-    if (!(await confirmBox('سيتم حذف جميع العمليات والحسابات والتصنيفات نهائياً. هل أخذت نسخة احتياطية؟', { ok: 'حذف الكل', danger: true }))) return;
+    if (!(await confirmBox('سيتم حذف كل شيء نهائياً: العمليات والحسابات والبطاقات والتصنيفات والميزانيات والإعدادات، ومنها ربط رسائل البنك. هل أخذت نسخة احتياطية؟', { ok: 'حذف الكل', danger: true }))) return;
     if (!(await confirmBox('تأكيد أخير: حذف كل البيانات؟', { ok: 'نعم، احذف', danger: true }))) return;
     await db.wipe();
     location.reload();

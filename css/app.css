@@ -439,3 +439,6 @@ ul.help li, ol.help li { margin-bottom: 4px; }
 
 /* صندوق رسائل البنك */
 .inbox-btn small{color:inherit;opacity:.8;font-weight:400;margin-inline-start:8px}
+
+.wipe-list{display:grid;gap:10px;margin-top:10px}
+.wipe-list .btn{justify-content:center}
